@@ -452,6 +452,9 @@ func (p *winPlatform) SearchDirs() []string {
 	for _, id := range []*windows.KNOWNFOLDERID{windows.FOLDERID_Downloads, windows.FOLDERID_Desktop} {
 		if d, err := windows.KnownFolderPath(id, 0); err == nil && d != "" {
 			dirs = append(dirs, d)
+			if id == windows.FOLDERID_Desktop { // where everything made with Claude is kept
+				dirs = append(dirs, filepath.Join(d, "Claude Creations", "Claude coding projects", "Screen Recorder"))
+			}
 		}
 	}
 	return dirs

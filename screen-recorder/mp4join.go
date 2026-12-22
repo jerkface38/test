@@ -23,14 +23,15 @@ type mSample struct {
 	cts  int32
 	key  bool
 	dts  int64
+	desc int // which of the track's codec settings it uses
 }
 
 type mTrack struct {
 	id      uint32
 	kind    string // vide | soun
 	scale   uint32
-	entry   []byte // the sample description (codec settings)
-	w, h    uint32 // 16.16
+	entries [][]byte // the sample descriptions (codec settings); a joined file can have several
+	w, h    uint32   // 16.16
 	samples []mSample
 	defDur  uint32
 	defSize uint32
@@ -145,7 +146,11 @@ func readTracks(b []byte, moov box) []*mTrack {
 		t.kind = string(b[md["hdlr"][0].start+16 : md["hdlr"][0].start+20])
 		stbl := kidsOf(b, kidsOf(b, md["minf"][0])["stbl"][0])
 		sd := stbl["stsd"][0].start + 16
-		t.entry = append([]byte(nil), b[sd:sd+int(be32(b, sd))]...)
+		for n := be32(b, sd-4); n > 0; n-- {
+			l := int(be32(b, sd))
+			t.entries = append(t.entries, append([]byte(nil), b[sd:sd+l]...))
+			sd += l
+		}
 		readTable(b, stbl, t)
 		out = append(out, t)
 	}
@@ -228,6 +233,7 @@ func readTable(b []byte, s map[string][]box, t *mTrack) {
 		off := chunks[k]
 		for c := be32(b, p+12+r*12); c > 0 && i < n; c-- {
 			t.samples[i].off = off
+			t.samples[i].desc = max(0, min(int(be32(b, p+16+r*12))-1, len(t.entries)-1))
 			off += int64(t.samples[i].size)
 			i++
 		}
@@ -337,6 +343,19 @@ func pickTrack(ts []*mTrack, kind string) *mTrack {
 	return nil
 }
 
+// pickSound finds the n-th sound track that has anything in it.
+func pickSound(ts []*mTrack, n int) *mTrack {
+	for _, t := range ts {
+		if t.kind == "soun" && len(t.samples) > 0 {
+			if n == 0 {
+				return t
+			}
+			n--
+		}
+	}
+	return nil
+}
+
 // mp4Seconds is a file's length from its own samples.
 func mp4Seconds(path string) (float64, error) {
 	ts, err := readMP4(path)
@@ -364,6 +383,12 @@ type joinPart struct {
 	frames []int64 // the frame each picture belongs to, when known
 }
 
+// joinSide is an extra sound track: the n-th one in a file that runs the whole time.
+type joinSide struct {
+	path, name string
+	track      int
+}
+
 type joinRef struct {
 	file int
 	s    mSample
@@ -381,9 +406,9 @@ func inCut(cuts []span, f int64) bool {
 	return false
 }
 
-// joinMP4 writes out from the parts, without the cuts. sides are extra sound files that run
-// the whole time; they become extra tracks. It returns the finished length in seconds.
-func joinMP4(out string, parts []joinPart, sides []string, sideNames []string, fps int, cuts []span) (float64, error) {
+// joinMP4 writes out from the parts, without the cuts. sides run the whole time and become
+// extra sound tracks. It returns the finished length in seconds.
+func joinMP4(out string, parts []joinPart, sides []joinSide, fps int, cuts []span) (float64, error) {
 	var files []string
 	var video []joinRef
 	var descs [][]byte
@@ -398,7 +423,7 @@ func joinMP4(out string, parts []joinPart, sides []string, sideNames []string, f
 	main := sound{name: "Everything"}
 	addSound := func(s *sound, t *mTrack, file int, base float64) {
 		if s.desc == nil {
-			s.desc = t.entry
+			s.desc = t.entries[0]
 		}
 		for _, x := range t.samples {
 			s.au = append(s.au, joinRef{file: file, s: x, t: base + float64(x.dts)/float64(t.scale)})
@@ -418,15 +443,18 @@ func joinMP4(out string, parts []joinPart, sides []string, sideNames []string, f
 		if vw == 0 {
 			vw, vh = v.w, v.h
 		}
-		desc := -1
-		for i, d := range descs {
-			if string(d) == string(v.entry) {
-				desc = i
+		descOf := make([]int, len(v.entries))
+		for e, entry := range v.entries {
+			descOf[e] = -1
+			for i, d := range descs {
+				if string(d) == string(entry) {
+					descOf[e] = i
+				}
 			}
-		}
-		if desc < 0 {
-			desc = len(descs)
-			descs = append(descs, v.entry)
+			if descOf[e] < 0 {
+				descOf[e] = len(descs)
+				descs = append(descs, entry)
+			}
 		}
 		frameOf := func(i int) int64 {
 			if len(p.frames) == len(v.samples) {
@@ -453,7 +481,7 @@ func joinMP4(out string, parts []joinPart, sides []string, sideNames []string, f
 				keep = append(keep, span{f, f + 1})
 			}
 			keep[len(keep)-1].to = f + 1
-			video = append(video, joinRef{file: file, s: s, at: f, desc: desc})
+			video = append(video, joinRef{file: file, s: s, at: f, desc: descOf[s.desc]})
 		}
 		if a := pickTrack(ts, "soun"); a != nil {
 			addSound(&main, a, file, float64(p.base)/float64(fps))
@@ -493,15 +521,15 @@ func joinMP4(out string, parts []joinPart, sides []string, sideNames []string, f
 	if len(main.au) > 0 {
 		sounds = append(sounds, main)
 	}
-	for i, path := range sides {
-		ts, err := readMP4(path)
+	for _, side := range sides {
+		ts, err := readMP4(side.path)
 		if err != nil {
 			continue // the main sound is still complete
 		}
-		if a := pickTrack(ts, "soun"); a != nil {
-			s := sound{name: sideNames[i]}
+		if a := pickSound(ts, side.track); a != nil {
+			s := sound{name: side.name}
 			addSound(&s, a, len(files), 0)
-			files = append(files, path)
+			files = append(files, side.path)
 			sounds = append(sounds, s)
 		}
 	}

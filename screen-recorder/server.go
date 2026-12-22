@@ -21,7 +21,7 @@ import (
 	"time"
 )
 
-var AppVersion = "1.6.0" // set at build time with -X main.AppVersion=…
+var AppVersion = "1.7.0" // set at build time with -X main.AppVersion=…
 const AppName = "Screen Recorder"
 
 // Fixed port so a second copy can find the first one and bring it to the front.
@@ -353,7 +353,7 @@ func (a *App) handler() http.Handler {
 				return
 			}
 			if r.Method != http.MethodPost && path != "state" && path != "sources" && path != "thumb" &&
-				path != "mics" && path != "native/status" {
+				path != "mics" && path != "native/status" && path != "media" && path != "trim/info" {
 				fail(w, 405, "POST only")
 				return
 			}
@@ -441,6 +441,7 @@ func (a *App) handler() http.Handler {
 	// ---------- the windows engine ----------
 
 	a.extraRoutes(api)
+	a.trimRoutes(api)
 
 	api("sources", func(w http.ResponseWriter, r *http.Request) {
 		eng := a.plat.Native()

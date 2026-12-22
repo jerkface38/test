@@ -848,7 +848,7 @@ func (r *rec) SaveLast(out string) (float64, error) {
 			}
 		}
 	}
-	return joinMP4(out, list, nil, nil, r.opts.FPS, []span{{0, start}})
+	return joinMP4(out, list, nil, r.opts.FPS, []span{{0, start}})
 }
 
 // ---------- the end ----------
@@ -946,23 +946,28 @@ func (r *rec) finishFile() error {
 			list = append(list, joinPart{p.path, p.base, p.frames})
 		}
 	}
+	end := int64(0)
+	for _, p := range list {
+		end = max(end, p.frames[len(p.frames)-1]+1)
+	}
 	var cuts []span
-	for _, c := range r.cuts {
+	for i, c := range r.cuts {
 		to := c.to
-		if to < 0 {
+		// Under a second between "I messed up" and Stop is just the way to the button.
+		if to < 0 || i == len(r.cuts)-1 && end-to < fps {
 			to = 1 << 40
 		}
 		cuts = append(cuts, span{c.from, to})
 	}
-	var sides, names []string
+	var sides []joinSide
 	for i, s := range r.sides {
 		if s.err == nil {
-			sides, names = append(sides, s.path), append(names, []string{"Microphone", "Computer sound"}[i])
+			sides = append(sides, joinSide{path: s.path, name: []string{"Microphone", "Computer sound"}[i]})
 		}
 	}
 	// Written beside the original first: the parts go only when the finished video exists.
 	out := r.opts.Path + ".new"
-	sec, err := joinMP4(out, list, sides, names, r.opts.FPS, cuts)
+	sec, err := joinMP4(out, list, sides, r.opts.FPS, cuts)
 	if err != nil {
 		os.Remove(out)
 		if err == errNothingLeft {

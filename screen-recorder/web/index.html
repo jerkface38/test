@@ -182,6 +182,16 @@
   dialog ul { margin: 0; padding-left: 18px; color: var(--dim); }
   dialog li { margin: 4px 0; }
   dialog .end { text-align: right; margin-top: 16px; }
+  #trim { max-width: 860px; }
+  #trim h3 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #trimVid { width: 100%; max-height: 52vh; background: #0b0d11; border-radius: 8px; display: block; margin: 10px 0 14px; }
+  .tbar { position: relative; height: 40px; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; touch-action: none; cursor: pointer; }
+  .tbar .sel { position: absolute; top: 0; bottom: 0; background: rgba(110,168,255,.22); }
+  .tbar .h { position: absolute; top: -4px; bottom: -4px; width: 14px; margin-left: -7px; background: var(--accent); border: 0; border-radius: 5px; cursor: ew-resize; touch-action: none; padding: 0; }
+  .tbar .h:focus-visible { outline: 2px solid #fff; outline-offset: 1px; }
+  .tbar .now { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: #fff; pointer-events: none; }
+  .tline { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 12px; color: var(--dim); font-size: 13px; }
+  .tline .sp { flex: 1; }
 </style>
 </head>
 <body>
@@ -393,9 +403,33 @@
   <div class="end"><button class="btn" id="newsCheck">Check for update</button> <button class="btn primary" id="newsClose">OK</button></div>
 </dialog>
 
+<dialog id="trim">
+  <h3 id="trimName"></h3>
+  <video id="trimVid" controls preload="metadata"></video>
+  <div class="tbar" id="tbar">
+    <div class="sel" id="tSel"></div><div class="now" id="tNow"></div>
+    <button class="h" id="tA" role="slider" aria-label="Start of the piece"></button>
+    <button class="h" id="tB" role="slider" aria-label="End of the piece"></button>
+  </div>
+  <div class="tline">
+    <button class="btn small" id="tSetA" title="Start the piece where the video is now">Start here</button>
+    <button class="btn small" id="tSetB" title="End the piece where the video is now">End here</button>
+    <button class="btn small" id="tPlay">▶ Play the piece</button>
+    <span class="sp"></span><span id="tTxt"></span>
+  </div>
+  <div class="note" id="tMsg" hidden></div>
+  <div class="hint">Drag the two blue handles around a piece. They move in steps of about a second. A new file is saved and your original stays as it is.</div>
+  <div class="end"><button class="btn" id="tClose">Close</button> <button class="btn" id="tCut">Cut this piece out</button> <button class="btn primary" id="tKeep">Keep only this piece</button></div>
+</dialog>
+
 <script>
 "use strict";
 const WHATS_NEW = [
+  { v: "1.7.0", items: [
+    "Trim: open Recordings and press Trim. Keep only the good piece, or cut a bad piece out. It takes a moment, loses no quality, and saves a new file; your original stays.",
+    "Updates are also found in Claude Creations → Claude coding projects → Screen Recorder on your Desktop.",
+    "Fixed: throwing away a whole recording with I messed up could still leave a very short video.",
+  ]},
   { v: "1.6.0", items: [
     "I messed up: press Ctrl+Alt+X (or ↶ on the floating control) while recording and the last thing you said is thrown away. Press again to go back one more. You have 8 seconds to put it back.",
     "Zoom in where I click (Settings → Video): the video glides in on your click, follows the mouse, and goes back out.",
@@ -566,6 +600,7 @@ function renderRecent() {
     row.className = "rec-item";
     row.innerHTML = '<div class="info"><div class="nm"></div><div class="meta"></div></div>' +
       '<button class="btn small" data-a="file">▶ Play</button>' +
+      (/\.mp4$/i.test(it.name) ? '<button class="btn small" data-a="trim">✂ Trim</button>' : '') +
       '<button class="icon-btn" data-a="reveal" title="Show in folder">📂</button>' +
       '<button class="icon-btn" data-a="forget" title="Remove from this list (the file stays)">✕</button>';
     row.querySelector(".nm").textContent = it.name;
@@ -575,12 +610,100 @@ function renderRecent() {
       const a = e.target.closest("button")?.dataset.a;
       if (!a) return;
       try {
-        if (a === "forget") { S = await api("forget", { path: it.path }); renderState(); }
+        if (a === "trim") await openTrim(it);
+        else if (a === "forget") { S = await api("forget", { path: it.path }); renderState(); }
         else await api("open", { what: a, path: it.path });
       } catch (err) { setStatus(err.message, "err"); }
     });
     box.appendChild(row);
   }
+}
+
+// ---------- trimming ----------
+let T = null; // { it, seconds, keys, a, b, until }
+async function openTrim(it) {
+  if (mode !== "idle") { setStatus("Stop recording first, then trim.", "warn"); return; }
+  const q = "?t=" + encodeURIComponent(TOKEN) + "&path=" + encodeURIComponent(it.path);
+  const r = await fetch("/api/trim/info" + q);
+  const j = await r.json().catch(() => ({}));
+  $("trimName").textContent = it.name;
+  T = r.ok ? { it, seconds: j.seconds, keys: j.keys, a: 0, b: j.seconds, until: 0 } : null;
+  trimMsg(r.ok ? "" : (j.error || "The file couldn't be opened."));
+  if (T) $("trimVid").src = "/api/media" + q; else $("trimVid").removeAttribute("src");
+  renderTrim();
+  if (!$("trim").open) $("trim").showModal();
+}
+function trimMsg(m) { $("tMsg").hidden = !m; $("tMsg").textContent = m; }
+function trimStep(x) { // the nearest place a cut can go
+  let best = T.seconds;
+  for (const k of T.keys) if (Math.abs(k - x) < Math.abs(best - x)) best = k;
+  return best;
+}
+function setTrim(which, x) {
+  x = trimStep(Math.max(0, Math.min(T.seconds, x)));
+  if (which === "a" ? x >= T.b : x <= T.a) return;
+  T[which] = x;
+  T.until = 0;
+  $("trimVid").pause();
+  $("trimVid").currentTime = which === "a" ? x : Math.max(0, x - 0.05);
+  renderTrim();
+}
+function renderTrim() {
+  const on = !!T, all = on && T.a === 0 && T.b === T.seconds;
+  for (const id of ["tSetA", "tSetB", "tPlay"]) $(id).disabled = !on;
+  $("tCut").disabled = $("tKeep").disabled = !on || all;
+  $("tbar").hidden = !on;
+  $("tTxt").textContent = "";
+  if (!on) return;
+  const pc = (x) => (x / T.seconds * 100) + "%";
+  $("tA").style.left = $("tSel").style.left = pc(T.a);
+  $("tB").style.left = pc(T.b);
+  $("tSel").style.width = pc(T.b - T.a);
+  for (const [id, v] of [["tA", T.a], ["tB", T.b]]) {
+    $(id).setAttribute("aria-valuemin", 0); $(id).setAttribute("aria-valuemax", Math.round(T.seconds));
+    $(id).setAttribute("aria-valuenow", Math.round(v)); $(id).setAttribute("aria-valuetext", fmtTime(v));
+  }
+  $("tTxt").textContent = all ? "The whole recording, " + fmtTime(T.seconds) :
+    fmtTime(T.a) + " to " + fmtTime(T.b) + " · keep it: " + fmtTime(T.b - T.a) + " · cut it out: " + fmtTime(T.seconds - T.b + T.a) + " left";
+}
+{
+  const at = (e) => { const r = $("tbar").getBoundingClientRect(); return (e.clientX - r.left) / r.width * T.seconds; };
+  for (const [id, w] of [["tA", "a"], ["tB", "b"]]) {
+    const h = $(id);
+    h.addEventListener("pointerdown", (e) => { e.stopPropagation(); h.setPointerCapture(e.pointerId); });
+    h.addEventListener("pointermove", (e) => { if (T && h.hasPointerCapture(e.pointerId)) setTrim(w, at(e)); });
+    h.addEventListener("keydown", (e) => {
+      const d = e.key === "ArrowLeft" ? -1 : e.key === "ArrowRight" ? 1 : 0;
+      if (!d || !T) return;
+      e.preventDefault();
+      const all = [...T.keys, T.seconds], i = all.findIndex((k) => k >= T[w] - 0.001);
+      setTrim(w, all[Math.max(0, Math.min(all.length - 1, i + d))]);
+    });
+  }
+  $("tbar").addEventListener("pointerdown", (e) => { if (T) { T.until = 0; $("trimVid").currentTime = Math.max(0, at(e)); } });
+  $("trimVid").addEventListener("timeupdate", () => {
+    if (!T) return;
+    $("tNow").style.left = Math.min(100, $("trimVid").currentTime / T.seconds * 100) + "%";
+    if (T.until && $("trimVid").currentTime >= T.until) { $("trimVid").pause(); T.until = 0; }
+  });
+  $("tSetA").onclick = () => setTrim("a", $("trimVid").currentTime);
+  $("tSetB").onclick = () => setTrim("b", $("trimVid").currentTime);
+  $("tPlay").onclick = () => { $("trimVid").currentTime = T.a; T.until = T.b; $("trimVid").play().catch(() => {}); };
+  const go = async (keep) => {
+    const t = T;
+    for (const id of ["tCut", "tKeep"]) $(id).disabled = true;
+    trimMsg("Saving…");
+    try {
+      const j = await api("trim", { path: t.it.path, from: t.a, to: t.b, keep });
+      S = j.state; renderState();
+      await openTrim(j.item);
+      trimMsg("Saved as " + j.item.name + " (" + fmtTime(j.item.seconds) + "). That's what you see now, so you can trim it again or close this.");
+    } catch (err) { trimMsg(err.message); renderTrim(); }
+  };
+  $("tCut").onclick = () => go(false);
+  $("tKeep").onclick = () => go(true);
+  $("tClose").onclick = () => $("trim").close();
+  $("trim").addEventListener("close", () => { T = null; $("trimVid").removeAttribute("src"); $("trimVid").load(); }); // lets go of the file
 }
 
 function isWaiting() { return !!(R && R.native && R.st && R.st.waiting && mode === "recording"); }

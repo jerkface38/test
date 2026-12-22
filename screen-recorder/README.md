@@ -1,5 +1,10 @@
 # Screen Recorder
 
+**1.7.0:** Trim (`trim.go`, the `#trim` dialog in `web/index.html`): keep a piece or cut one out of a finished
+recording, without re-encoding, into a new file. `joinMP4` handles files with several codec settings and several
+sound tracks. The updater also looks in `Desktop\Claude Creations\Claude coding projects\Screen Recorder`.
+Fixed: "I messed up" on a whole recording left a short video. Tests: `trim_test.go`, `tests/trim_e2e.py`.
+
 **1.6.0:** the recording core is shared (`rec.go`, behind `backend`): Windows (`winBackend` in
 `native_windows.go`) and the Linux test build (`native_fake.go`, ffmpeg) run the same code.
 `mp4join.go` reads what Windows writes (fragments, absolute offsets, no tfdt) and joins parts, cuts

@@ -45,7 +45,7 @@ func TestRealWindowsFile(t *testing.T) {
 		t.Fatalf("%d pictures", len(v.samples))
 	}
 	out := filepath.Join(t.TempDir(), "o.mp4")
-	got, err := joinMP4(out, []joinPart{{path: src}}, nil, nil, 30, []span{{100, 900}, {6000, 1 << 40}})
+	got, err := joinMP4(out, []joinPart{{path: src}}, nil, 30, []span{{100, 900}, {6000, 1 << 40}})
 	if err != nil || math.Abs(got-(6000-800)/30.0) > 0.001 {
 		t.Fatalf("joined %.3f %v", got, err)
 	}
@@ -75,7 +75,7 @@ func TestJoinParts(t *testing.T) {
 	ff(t, "-f", "lavfi", "-i", "sine=f=600:r=48000:d=16", "-c:a", "aac", "-ac", "2", side)
 	out := filepath.Join(d, "o.mp4")
 	// part b begins at frame 300; frames 220–300 were a mistake
-	sec, err := joinMP4(out, []joinPart{{path: a, frames: seq(300)}, {path: b, base: 300}}, []string{side}, []string{"Microphone"}, 30, []span{{220, 300}})
+	sec, err := joinMP4(out, []joinPart{{path: a, frames: seq(300)}, {path: b, base: 300}}, []joinSide{{path: side, name: "Microphone"}}, 30, []span{{220, 300}})
 	if err != nil || math.Abs(sec-400/30.0) > 0.001 {
 		t.Fatalf("%.3f %v", sec, err)
 	}
@@ -120,17 +120,17 @@ func TestJoinParts(t *testing.T) {
 	for i := range fr {
 		fr[i] = int64(i * 2)
 	}
-	sec, err = joinMP4(out, []joinPart{{path: a, frames: fr}}, nil, nil, 30, nil)
+	sec, err = joinMP4(out, []joinPart{{path: a, frames: fr}}, nil, 30, nil)
 	if err != nil || math.Abs(sec-599/30.0) > 0.001 {
 		t.Fatalf("retimed %.3f %v", sec, err)
 	}
-	if _, err := joinMP4(out, []joinPart{{path: a}}, nil, nil, 30, []span{{0, 1 << 40}}); err != errNothingLeft {
+	if _, err := joinMP4(out, []joinPart{{path: a}}, nil, 30, []span{{0, 1 << 40}}); err != errNothingLeft {
 		t.Fatal(err)
 	}
 	// a file cut off by a crash still gives what was written
 	x, _ := os.ReadFile(a)
 	os.WriteFile(a, x[:len(x)*2/3], 0o644)
-	if sec, err = joinMP4(out, []joinPart{{path: a}}, nil, nil, 30, nil); err != nil || sec < 3 {
+	if sec, err = joinMP4(out, []joinPart{{path: a}}, nil, 30, nil); err != nil || sec < 3 {
 		t.Fatalf("cut-off file: %.2f %v", sec, err)
 	}
 }

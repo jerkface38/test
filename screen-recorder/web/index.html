@@ -1,0 +1,1454 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Screen Recorder</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='8' cy='8' r='6' fill='%23ff4757'/%3E%3C/svg%3E">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root {
+    --bg: #0e1014; --card: #161920; --card2: #1c2029; --line: #262b36;
+    --text: #e8eaf0; --dim: #9aa2b1; --faint: #6b7383;
+    --rec: #ff4757; --rec-dark: #c9303e; --ok: #3ecf8e; --warn: #f5b041; --accent: #6ea8ff;
+    --r: 12px;
+  }
+    * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    background: var(--bg); color: var(--text);
+    font: 14px/1.4 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+    user-select: none; overflow-y: auto;
+  }
+  button { font: inherit; color: inherit; cursor: pointer; }
+  .wrap { padding: 10px 18px 20px; max-width: 1800px; margin: 0 auto; }
+  header .hbtn { background: none; border: 1px solid transparent; border-radius: 8px; padding: 4px 10px; color: var(--dim); font-size: 13px; }
+  header .hbtn:hover { background: var(--card); border-color: var(--line); color: var(--text); }
+  .main { display: grid; gap: 12px; }
+  .main .card { margin-bottom: 0; }
+  @media (min-width: 860px) {
+    .main { grid-template-columns: minmax(0, 1fr) 360px; align-items: start; }
+    .stage { position: sticky; top: 12px; }
+    #pickCard .grid { max-height: calc(100vh - 150px); grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); }
+  }
+  .main.nopick { grid-template-columns: 1fr; max-width: 560px; margin: 0 auto; }
+  .src.pending, .src.pending:hover { border-color: var(--warn); }
+    .talkrow { display: inline-flex; align-items: center; gap: 10px; margin-top: 14px; color: var(--dim); font-size: 13.5px; cursor: pointer; }
+    .restrow { margin-top: 10px; color: var(--dim); font-size: 13px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: center; }
+  .restrow small { flex-basis: 100%; color: var(--faint); font-size: 12px; }
+    .region { grid-column: 1 / -1; position: relative; cursor: crosshair; user-select: none; touch-action: none; line-height: 0; border-radius: 8px; overflow: hidden; background: #0b0d11; }
+  .region img { width: 100%; display: block; pointer-events: none; opacity: .75; }
+  .region .box { position: absolute; border: 2px solid var(--accent); box-shadow: 0 0 0 4000px rgba(0,0,0,.45); }
+  .regbar { grid-column: 1 / -1; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; color: var(--dim); font-size: 13px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .chips button { background: var(--bg); border: 1px solid var(--line); border-radius: 999px; padding: 3px 11px; color: var(--dim); font-size: 12.5px; }
+  .chips button.on { background: #3a2226; border-color: var(--rec-dark); color: var(--text); }
+  #camView { width: 160px; border-radius: 10px; background: #0b0d11; display: block; margin: 8px 0; }
+  .row-btns { flex-wrap: wrap; }
+  .lastrow { margin-top: 12px; display: flex; justify-content: center; }
+  .big.waiting { animation: none; border-color: var(--accent); }
+  .status.wait { color: var(--accent); }
+  .switchbox { display: flex; align-items: center; justify-content: center; gap: 6px; margin-top: 10px; }
+  .switchbox .btn { max-width: 280px; overflow: hidden; text-overflow: ellipsis; }
+  .drawer { position: fixed; top: 0; right: 0; bottom: 0; width: min(540px, 100%); background: var(--bg); border-left: 1px solid var(--line);
+            overflow-y: auto; padding: 12px 16px 24px; z-index: 20; box-shadow: -12px 0 32px rgba(0,0,0,.45); animation: slidein .16s ease-out; }
+  @keyframes slidein { from { transform: translateX(40px); opacity: 0; } to { transform: none; opacity: 1; } }
+  .dhead { display: flex; align-items: center; margin-bottom: 10px; }
+  .dhead h3 { flex: 1; margin: 0; font-size: 16px; font-weight: 600; }
+  .scrim { position: fixed; inset: 0; background: rgba(0,0,0,.35); z-index: 10; }
+  .slider { display: flex; align-items: center; gap: 8px; flex: none; }
+  .slider input { width: 130px; accent-color: #2f6fde; }
+  .slider.wide input { width: 260px; }
+  .slider span { min-width: 64px; color: var(--dim); font-size: 13px; text-align: right; }
+
+  header { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
+  header h1 { font-size: 16px; font-weight: 600; margin: 0; flex: 1; letter-spacing: .2px; }
+  .chip {
+    border: 1px solid var(--line); background: var(--card); border-radius: 999px;
+    padding: 2px 10px; font-size: 12px; color: var(--dim);
+  }
+  .chip.new { border-color: var(--accent); color: var(--accent); }
+
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--r); padding: 14px; margin-bottom: 12px; }
+  .card h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .8px; color: var(--faint); margin: 0 0 10px; font-weight: 600; }
+
+  /* the big control */
+  .stage { text-align: center; padding: 22px 14px 18px; }
+  .big {
+    width: 96px; height: 96px; border-radius: 50%; border: 4px solid #2b303c; background: #1f232c;
+    display: inline-grid; place-items: center; transition: transform .1s, border-color .2s;
+  }
+  .big:hover { border-color: #3a4150; }
+  .big:active { transform: scale(.96); }
+  .big .dot { width: 44px; height: 44px; border-radius: 50%; background: var(--rec); transition: all .2s; }
+  .big.on .dot { width: 34px; height: 34px; border-radius: 7px; }
+  .big.on { border-color: var(--rec-dark); animation: pulse 1.6s infinite; }
+  .big.paused { animation: none; border-color: var(--warn); }
+  .big:disabled { opacity: .5; cursor: default; animation: none; }
+  @keyframes pulse { 0%,100% { box-shadow: 0 0 0 0 rgba(255,71,87,.35); } 50% { box-shadow: 0 0 0 10px rgba(255,71,87,0); } }
+  .time { font: 600 34px/1 ui-monospace, "Cascadia Mono", Consolas, monospace; margin-top: 14px; letter-spacing: 1px; }
+  .time.idle { color: var(--faint); }
+  .status { color: var(--dim); margin-top: 6px; min-height: 20px; }
+  .status.err { color: var(--rec); }
+  .status.warn { color: var(--warn); }
+  .row-btns { display: flex; justify-content: center; gap: 8px; margin-top: 12px; min-height: 34px; }
+  .btn {
+    background: var(--card2); border: 1px solid var(--line); border-radius: 8px; padding: 6px 12px;
+    display: inline-flex; align-items: center; gap: 6px; white-space: nowrap;
+  }
+  .btn:hover { border-color: #394152; background: #222733; }
+  .btn.primary { background: #233150; border-color: #2f4677; }
+  .btn.small { padding: 3px 9px; font-size: 12.5px; }
+  .btn[hidden] { display: none; }
+  .hint { color: var(--faint); font-size: 12.5px; margin-top: 10px; }
+  kbd { font: 12px ui-monospace, Consolas, monospace; background: var(--card2); border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 0 5px; color: var(--dim); }
+
+  .saved { display: none; margin-top: 14px; background: rgba(62,207,142,.08); border: 1px solid rgba(62,207,142,.3); border-radius: 10px; padding: 10px 12px; text-align: left; }
+  .saved.show { display: block; }
+  .saved .t { color: var(--ok); font-weight: 600; }
+  .saved .n { color: var(--dim); font-size: 12.5px; word-break: break-all; margin: 2px 0 8px; }
+  .saved .note { color: var(--warn); font-size: 12.5px; margin: -2px 0 8px; }
+
+  /* save folder */
+  .path { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; font-size: 13px; word-break: break-all; user-select: text; }
+  .path small { display: block; color: var(--faint); font-size: 12px; margin-top: 2px; word-break: normal; }
+  .btns { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+
+  /* options */
+  .opt { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid var(--line); }
+  .opt:first-of-type { border-top: 0; padding-top: 0; }
+  .opt .lbl { flex: 1; }
+  .opt .lbl small { display: block; color: var(--faint); font-size: 12px; }
+  .switch { position: relative; width: 38px; height: 22px; flex: none; }
+  .switch input { opacity: 0; width: 0; height: 0; position: absolute; }
+  .switch span { position: absolute; inset: 0; background: #2a2f3a; border-radius: 999px; transition: .15s; cursor: pointer; }
+  .switch span::after { content: ""; position: absolute; left: 3px; top: 3px; width: 16px; height: 16px; border-radius: 50%; background: #c9ced8; transition: .15s; }
+  .switch input:checked + span { background: #2f6fde; }
+  .switch input:checked + span::after { transform: translateX(16px); background: #fff; }
+  .switch input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .seg { display: inline-flex; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 2px; flex: none; }
+  .seg button { background: none; border: 0; border-radius: 6px; padding: 3px 10px; color: var(--dim); font-size: 13px; }
+  .seg button.on { background: #2a3040; color: var(--text); }
+  select { background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 4px 6px; font: inherit; font-size: 13px; max-width: 220px; }
+  .sub { padding: 0 0 8px 0; display: none; }
+  .sub.show { display: block; }
+  fieldset:disabled { opacity: .55; }
+  fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+
+  /* recent */
+  .rec-item { display: flex; align-items: center; gap: 8px; padding: 8px 0; border-top: 1px solid var(--line); }
+  .rec-item:first-child { border-top: 0; padding-top: 0; }
+  .rec-item .info { flex: 1; min-width: 0; }
+  .rec-item .nm { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 13px; }
+  .rec-item .meta { color: var(--faint); font-size: 12px; }
+  .icon-btn { background: none; border: 0; color: var(--faint); padding: 4px 6px; border-radius: 6px; }
+  .icon-btn:hover { color: var(--text); background: var(--card2); }
+  .empty { color: var(--faint); font-size: 13px; }
+
+    /* the source picker */
+  .tabs { display: flex; gap: 4px; align-items: center; margin-bottom: 10px; }
+  .tabs button.tab { background: none; border: 0; border-radius: 7px; padding: 4px 10px; color: var(--dim); font-size: 13.5px; }
+  .tabs button.tab.on { background: var(--card2); color: var(--text); }
+  .tabs .sp { flex: 1; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; max-height: 330px; overflow-y: auto; padding: 2px; }
+  .src { background: var(--bg); border: 2px solid transparent; border-radius: 10px; padding: 6px; text-align: left; min-width: 0; }
+  .src:hover { border-color: #394152; }
+  .src.on { border-color: var(--accent); background: #18233a; }
+  .src .th { aspect-ratio: 16 / 10; background: #0b0d11; border-radius: 6px; display: grid; place-items: center; overflow: hidden; }
+  .src .th img { max-width: 100%; max-height: 100%; display: block; }
+  .src .th img.icon { width: 40px; height: 40px; opacity: .9; }
+  .src .th .letter { font-size: 22px; color: var(--faint); }
+  .src .nm { font-size: 12.5px; margin-top: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .src .sb { font-size: 11.5px; color: var(--faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .chosen { color: var(--dim); margin-top: 10px; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .chosen b { color: var(--text); font-weight: 600; }
+  .meters { display: grid; grid-template-columns: auto 1fr; gap: 5px 8px; align-items: center; max-width: 300px; margin: 12px auto 0; font-size: 12px; color: var(--faint); }
+  .meters[hidden] { display: none; }
+  .meters .bar { height: 6px; background: #232834; border-radius: 3px; overflow: hidden; }
+  .meters .bar i { display: block; height: 100%; width: 0; background: var(--ok); transition: width .1s linear; }
+  .banner { display: flex; align-items: center; gap: 12px; background: #1b2a44; border: 1px solid #2f4677; border-radius: var(--r); padding: 10px 14px; margin-bottom: 12px; }
+  .banner[hidden] { display: none; }
+  .banner > div { flex: 1; }
+  .banner small { display: block; color: var(--dim); font-size: 12.5px; word-break: break-all; }
+  .meter { height: 6px; background: #232834; border-radius: 3px; margin: 12px auto 0; width: 70%; max-width: 280px; overflow: hidden; }
+  .meter[hidden] { display: none; }
+  .meter i { display: block; height: 100%; width: 0; background: var(--ok); transition: width .08s linear; }
+  .note { color: var(--warn); font-size: 12.5px; margin-top: 6px; }
+  .note[hidden] { display: none; }
+  dialog { background: var(--card); color: var(--text); border: 1px solid var(--line); border-radius: var(--r); padding: 18px; max-width: 440px; width: calc(100% - 40px); }
+  dialog::backdrop { background: rgba(0,0,0,.55); }
+  dialog h3 { margin: 0 0 4px; font-size: 16px; }
+  dialog h4 { margin: 14px 0 4px; font-size: 13px; color: var(--dim); }
+  dialog ul { margin: 0; padding-left: 18px; color: var(--dim); }
+  dialog li { margin: 4px 0; }
+  dialog .end { text-align: right; margin-top: 16px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Screen Recorder</h1>
+    <button class="hbtn" id="openRecs" title="Your recordings">▤ Recordings</button>
+    <button class="hbtn" id="openSet" title="Settings">⚙ Settings</button>
+    <button class="chip" id="ver" title="What's new">v…</button>
+  </header>
+
+  <div class="banner" id="upd" hidden>
+    <div><b id="updT"></b><small id="updS"></small></div>
+    <button class="btn primary" id="updGo">Update now</button>
+  </div>
+
+  <div class="main">
+    <section class="card" id="pickCard">
+      <div class="tabs">
+        <button class="tab on" data-tab="screen">Screens</button>
+        <button class="tab" data-tab="window">Windows</button>
+        <button class="tab" data-tab="region">Part of a screen</button>
+        <span class="sp"></span>
+        <button class="icon-btn" id="srcRefresh" title="Refresh the list">↻</button>
+      </div>
+      <div class="grid" id="grid"></div>
+    </section>
+
+    <section class="card stage">
+      <button class="big" id="big" aria-label="Start recording" title="Start recording"><span class="dot"></span></button>
+      <div class="time idle" id="time">0:00</div>
+      <div class="chosen" id="chosen"></div>
+      <label class="talkrow" id="talkRow" title="One video with just the parts where you talk">
+        <span class="switch"><input type="checkbox" id="optTalk"><span></span></span> Only record while I'm talking
+      </label>
+      <div class="restrow" id="restRow">When I'm not talking
+        <div class="seg" id="segFast"><button data-v="0" title="Not in the video at all">Leave out</button><button data-v="8">8×</button><button data-v="16">16×</button><button data-v="32">32×</button></div>
+        <small id="restNote"></small>
+      </div>
+      <div class="switchbox" id="switchBox" hidden>
+        <button class="btn primary" id="switchGo"></button>
+        <button class="icon-btn" id="switchNo" title="Keep recording what you were">✕</button>
+      </div>
+      <div class="meters" id="meters" hidden>
+        <span id="mSysL">Computer</span><div class="bar"><i id="mSys"></i></div>
+        <span id="mMicL">Mic</span><div class="bar"><i id="mMic"></i></div>
+      </div>
+      <div class="status" id="status">Press the red button, then pick a screen or window.</div>
+      <div class="row-btns">
+        <button class="btn" id="force" hidden></button>
+        <button class="btn" id="pause" hidden>❚❚ Pause</button>
+        <button class="btn" id="mess" hidden title="Throws away the last thing you said (Ctrl+Alt+X)">↶ I messed up</button>
+        <button class="btn" id="stop" hidden>■ Stop and save</button>
+      </div>
+      <div class="lastrow" id="lastRow" hidden><button class="btn" id="saveLast" title="Ctrl+Alt+S">⏺ Save the last 30 seconds</button></div>
+      <div class="hint" id="hint"></div>
+      <div class="saved" id="saved">
+        <div class="t">✓ Saved</div>
+        <div class="n" id="savedName"></div>
+        <div class="note" id="savedNote" hidden></div>
+        <div class="btns">
+          <button class="btn small primary" id="savedPlay">▶ Play</button>
+          <button class="btn small" id="savedShow">Show in folder</button>
+        </div>
+      </div>
+    </section>
+  </div>
+</div>
+
+<!-- Settings panel -->
+<div class="drawer" id="setDrawer" hidden>
+  <div class="dhead"><h3>Settings</h3><button class="icon-btn" data-close title="Close (Esc)">✕</button></div>
+  <section class="card">
+    <h2>Saves to</h2>
+    <div class="path" id="folder">…</div>
+    <div class="btns">
+      <button class="btn small" id="change">Change folder…</button>
+      <button class="btn small" id="openFolder">Open folder</button>
+      <button class="btn small" id="useDefault" hidden>Use the Windows folder</button>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Sound</h2>
+    <fieldset id="optsSound">
+      <div class="opt">
+        <div class="lbl">Computer sound<small id="sysNote">What plays through your speakers or headphones.</small></div>
+        <label class="switch"><input type="checkbox" id="optSys"><span></span></label>
+      </div>
+      <div class="opt">
+        <div class="lbl">Microphone<small id="micNote">Your voice, mixed with the computer sound.</small></div>
+        <label class="switch"><input type="checkbox" id="optMic"><span></span></label>
+      </div>
+      <div class="sub" id="micSub"><select id="micSel"><option value="">Default microphone</option></select> <button class="icon-btn" id="micRefresh" title="Look for microphones again">↻</button></div>
+      <div class="opt natonly">
+        <div class="lbl">Reduce background noise<small>Turns down fans and hiss behind your voice.</small></div>
+        <label class="switch"><input type="checkbox" id="optDen"><span></span></label>
+      </div>
+      <div class="opt natonly">
+        <div class="lbl">Separate sound tracks<small>Adds your mic and the computer sound as extra tracks, so an editor can change one without the other. Players still play everything together.</small></div>
+        <label class="switch"><input type="checkbox" id="optTracks"><span></span></label>
+      </div>
+      <div class="opt" id="rowHold">
+        <div class="lbl">Keep going after I stop talking<small>For "Only record while I'm talking". Longer joins up more of your pauses.</small></div>
+        <div class="seg" id="segHold"><button data-v="1">1 s</button><button data-v="2">2 s</button><button data-v="4">4 s</button><button data-v="8">8 s</button></div>
+      </div>
+      <div class="opt" id="rowBoost">
+        <div class="lbl">Microphone boost<small>Makes a quiet mic louder. Loud moments are softened so they don't crackle.</small></div>
+        <div class="slider"><input type="range" id="boost" min="0" max="24" step="3"><span id="boostV"></span></div>
+      </div>
+    </fieldset>
+  </section>
+
+  <section class="card">
+    <h2>Video</h2>
+    <fieldset id="opts">
+      <div class="opt">
+        <div class="lbl">Smoothness<small>60 fps is smoother but needs more from your PC and makes bigger files.</small></div>
+        <div class="seg" id="segFps"><button data-v="30">30 fps</button><button data-v="60">60 fps</button></div>
+      </div>
+      <div class="opt natonly">
+        <div class="lbl">Zoom in where I click<small id="zoomNote"></small></div>
+        <div class="seg" id="segZoom"><button data-v="0">Off</button><button data-v="1.5">1.5×</button><button data-v="2">2×</button><button data-v="3">3×</button></div>
+      </div>
+      <div class="opt" id="rowSize">
+        <div class="lbl">Video size<small>Smaller is lighter on your PC and makes smaller files. Full keeps your screen's own size.</small></div>
+        <div class="seg" id="segSize"><button data-v="0">Full</button><button data-v="1440">1440p</button><button data-v="1080">1080p</button><button data-v="720">720p</button></div>
+      </div>
+      <div class="opt">
+        <div class="lbl">Quality<small id="sizeNote"></small></div>
+        <div class="seg" id="segQ"><button data-v="small">Small</button><button data-v="standard">Standard</button><button data-v="high">High</button><button data-v="custom">Custom</button></div>
+      </div>
+      <div class="sub" id="customSub">
+        <div class="slider wide"><input type="range" id="mbps" min="1" max="50" step="1"><span id="mbpsV"></span></div>
+      </div>
+      <div class="opt" id="rowFmt">
+        <div class="lbl">File type<small>MP4 plays everywhere. WebM is a fallback.</small></div>
+        <div class="seg" id="segFmt"><button data-v="mp4">MP4</button><button data-v="webm">WebM</button></div>
+      </div>
+      <div class="opt" id="rowEngine">
+        <div class="lbl">How it records<small>Windows records by itself (recommended). Browser uses the old "choose what to share" box.</small></div>
+        <div class="seg" id="segEng"><button data-v="windows">Windows</button><button data-v="browser">Browser</button></div>
+      </div>
+    </fieldset>
+  </section>
+
+    <section class="card natonly">
+    <h2>Webcam</h2>
+    <fieldset id="optsCam">
+      <div class="opt">
+        <div class="lbl">Show my webcam in a corner<small id="camNote">On top of whatever you record.</small></div>
+        <label class="switch"><input type="checkbox" id="optCam"><span></span></label>
+      </div>
+      <div id="camSub">
+        <video id="camView" muted playsinline></video>
+        <select id="camSel"></select>
+        <div class="opt"><div class="lbl">Corner</div><div class="seg" id="segCamPos"><button data-v="tl">↖</button><button data-v="tr">↗</button><button data-v="bl">↙</button><button data-v="br">↘</button></div></div>
+        <div class="opt"><div class="lbl">Size</div><div class="seg" id="segCamSize"><button data-v="small">Small</button><button data-v="medium">Medium</button><button data-v="large">Large</button></div></div>
+        <div class="opt"><div class="lbl">Shape</div><div class="seg" id="segCamShape"><button data-v="circle">Circle</button><button data-v="box">Rectangle</button></div></div>
+      </div>
+    </fieldset>
+  </section>
+
+  <section class="card natonly">
+    <h2>Private windows</h2>
+    <fieldset id="optsPriv">
+      <div class="lbl">Pick programs to black out when you record a screen.<small style="display:block;color:var(--faint);font-size:12px">It covers their windows, not their notifications or taskbar previews. Turn on Do Not Disturb in Windows for those.</small></div>
+      <div class="chips" id="privChips"></div>
+    </fieldset>
+  </section>
+
+  <section class="card natonly">
+    <h2>The last 30 seconds</h2>
+    <div class="opt">
+      <div class="lbl">Keep the last 30 seconds ready<small id="lastNote">Records quietly all the time while this app is open, so you can save something that just happened. Uses some power and disk space; nothing is kept until you press Save.</small></div>
+      <label class="switch"><input type="checkbox" id="optLast"><span></span></label>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>This window</h2>
+    <fieldset id="optsWin">
+      <div class="opt">
+        <div class="lbl">Hide this window while recording<small>When you record a screen, so it isn't in your video. It goes to the taskbar.</small></div>
+        <label class="switch"><input type="checkbox" id="optHide"><span></span></label>
+      </div>
+      <div class="opt">
+        <div class="lbl">Show this window when the recording stops</div>
+        <label class="switch"><input type="checkbox" id="optShow"><span></span></label>
+      </div>
+    </fieldset>
+  </section>
+</div>
+
+<!-- Recordings panel -->
+<div class="drawer" id="recDrawer" hidden>
+  <div class="dhead"><h3>Recordings</h3><button class="icon-btn" data-close title="Close (Esc)">✕</button></div>
+  <section class="card">
+    <div id="recent"><div class="empty">Nothing yet.</div></div>
+    <div class="btns"><button class="btn small" id="openFolder2">Open the folder</button></div>
+  </section>
+</div>
+<div class="scrim" id="scrim" hidden></div>
+
+<dialog id="news">
+  <h3>What's new</h3>
+  <div id="newsBody"></div>
+  <div class="note" id="newsMsg" hidden></div>
+  <div class="end"><button class="btn" id="newsCheck">Check for update</button> <button class="btn primary" id="newsClose">OK</button></div>
+</dialog>
+
+<script>
+"use strict";
+const WHATS_NEW = [
+  { v: "1.6.0", items: [
+    "I messed up: press Ctrl+Alt+X (or ↶ on the floating control) while recording and the last thing you said is thrown away. Press again to go back one more. You have 8 seconds to put it back.",
+    "Zoom in where I click (Settings → Video): the video glides in on your click, follows the mouse, and goes back out.",
+    "Separate sound tracks and Reduce background noise (Settings → Sound).",
+    "Part of a screen: a new tab where you drag a box over what you want.",
+    "Your webcam in a corner, private windows that get blacked out, and Save the last 30 seconds (all in Settings).",
+    "Fixed: recordings showed the wrong length in the list, sound could start slightly late, and black bars could turn green.",
+  ]},
+  { v: "1.5.0", items: [
+    "Fast-forward: with Only record while I'm talking on, the parts where you're not talking can play sped up (8×, 16× or 32×) instead of being left out, so people see the thing being built. Normal speed comes back when you talk.",
+    "Fast-forwarded parts are silent, and nothing is added while the screen isn't changing.",
+    "It starts with your first words, so the time before you begin isn't in the video.",
+  ]},
+  { v: "1.4.0", items: [
+    "Only record while I'm talking: a switch under the record button. The recording waits until you talk, stops when you stop, and picks back up when you talk again. It all ends up in one video.",
+    "It keeps the 0.8 seconds before you start, so your first word isn't cut off. Typing and background noise don't start it.",
+    "Record anyway keeps going without you talking, for example to show a result.",
+    "Settings → Sound: how long it keeps going after you stop talking (1, 2, 4 or 8 seconds).",
+  ]},
+  { v: "1.3.0", items: [
+    "Smoother on big screens: screens are now captured straight from the graphics card, and the picture is prepared for the video on all your processor cores. At 4K, 1.2.0 only managed about 20 real frames a second and repeated the rest.",
+    "Switch what you're recording while you record: click another screen or window, then Switch to it (or double-click it).",
+    "Screen Recorder's own window is in the Windows list, so you can record just this app.",
+    "Settings: Video size (Full, 1440p, 1080p, 720p), Quality (Small, Standard, High, or Custom with your own bitrate), and a Microphone boost (on by default at +12 dB; your mic was very quiet).",
+    "New layout: the main window is just what to record and the record button. On a wide or full-screen window they sit side by side. Settings and Recordings open from the top bar.",
+    "The title bar now has the app's own colour on Windows 11, so there's no line between them.",
+  ]},
+  { v: "1.2.0", items: [
+    "Records by itself now, without the browser engine: no \"choose what to share\" box, no address in a box, and no sharing bar at the bottom of your video.",
+    "Pick what to record right in the app: your screens, or any open window, minimized ones too (they're brought back up when you start). Your choice stays selected, so next time you just press the red button.",
+    "Two sound meters while recording: Computer and Mic, so you can see both are coming in.",
+    "Lists every microphone Windows has, by name, with a ↻ button to look again.",
+    "Uses your graphics card's video encoder when it can, so recording is lighter and files stay small.",
+    "The old way is still there: Options → How it records → Browser.",
+  ]},
+  { v: "1.1.0", items: [
+    "Much smaller files. Standard and High now aim for a fraction of the old sizes, and the Quality line shows about how many MB a minute your screen will use.",
+    "Records your whole screen when you press the red button, with no \"choose what to share\" box (turn it off in Options if you want a single window). With several screens, pick which one.",
+    "A small see-through control floats at the top of the screen while recording, with the time, Pause and Stop. It is not in your video. Drag it anywhere.",
+    "Tries to hide Windows' own \"sharing your screen\" bar so it isn't in the video.",
+    "A sound meter while recording, and a warning if no sound comes in for 10 seconds.",
+    "Updates itself: save a newer ScreenRecorder-<version>.zip (or .exe, or the unpacked folder) into Downloads or Desktop and the app offers an Update button.",
+  ]},
+  { v: "1.0.0", items: [
+    "Record your whole screen or one window, with computer sound and your microphone.",
+    "Saves to Videos\\Screen Recordings, the same folder Snipping Tool uses, with the same kind of names. Change folder… picks another one.",
+    "Pause and resume. Ctrl+Alt+R stops and saves from anywhere.",
+    "The window hides while you record and comes back when you stop.",
+    "Recordings are written to the file as you go, so a crash keeps what was recorded.",
+  ]},
+];
+
+const TOKEN = new URLSearchParams(location.search).get("t") || "";
+const $ = (id) => document.getElementById(id);
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+async function api(path, body) {
+  const opt = { method: path === "state" ? "GET" : "POST", headers: { "X-Token": TOKEN } };
+  if (body !== undefined) { opt.headers["Content-Type"] = "application/json"; opt.body = JSON.stringify(body); }
+  const r = await fetch("/api/" + path, opt);
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || ("HTTP " + r.status));
+  return j;
+}
+
+let S = null;          // server state
+let mode = "idle";     // idle | starting | recording | paused | saving
+let R = null;          // the recording in progress
+
+// ---------- formatting ----------
+function fmtTime(sec) {
+  sec = Math.max(0, Math.floor(sec));
+  const h = Math.floor(sec / 3600), m = Math.floor(sec / 60) % 60, s = sec % 60;
+  return (h ? h + ":" + String(m).padStart(2, "0") : m) + ":" + String(s).padStart(2, "0");
+}
+function fmtSize(b) {
+  if (b < 1024 * 1024) return Math.max(1, Math.round(b / 1024)) + " KB";
+  if (b < 1024 ** 3) return (b / 1024 / 1024).toFixed(b < 100 * 1024 * 1024 ? 1 : 0) + " MB";
+  return (b / 1024 ** 3).toFixed(2) + " GB";
+}
+function fmtWhen(iso) {
+  const d = new Date(iso), now = new Date();
+  const t = d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  if (d.toDateString() === now.toDateString()) return "Today " + t;
+  const y = new Date(now); y.setDate(now.getDate() - 1);
+  if (d.toDateString() === y.toDateString()) return "Yesterday " + t;
+  return d.toLocaleDateString([], { month: "short", day: "numeric" }) + " " + t;
+}
+
+// ---------- drawing the page ----------
+function setStatus(text, kind) {
+  const el = $("status");
+  el.textContent = text;
+  el.className = "status" + (kind ? " " + kind : "");
+}
+
+function renderState() {
+  const st = S.settings;
+  $("ver").textContent = "v" + S.version;
+  $("ver").classList.toggle("new", st.lastSeenVersion !== S.version);
+  const f = $("folder");
+  f.textContent = S.folder;
+  const small = document.createElement("small");
+  small.textContent = (st.folder ? "Your own folder" : "The Windows Screen Recordings folder") +
+    (S.folderExists ? "" : " · it will be made when you record");
+  f.appendChild(small);
+  f.title = S.folder;
+  $("useDefault").hidden = !st.folder;
+  $("optSys").checked = st.systemAudio;
+  $("optMic").checked = st.mic;
+  $("micSub").classList.toggle("show", st.mic);
+  $("optHide").checked = st.hideWhileRecording;
+  $("optShow").checked = st.showAfterStop;
+  for (const [id, v] of [["segFps", String(st.fps)], ["segQ", st.quality], ["segFmt", st.format]])
+    for (const b of $(id).children) b.classList.toggle("on", b.dataset.v === v);
+  const nat = isNative();
+  $("pickCard").hidden = !nat;
+  document.querySelector(".main").classList.toggle("nopick", !nat);
+  $("rowSize").hidden = !nat;
+  $("rowBoost").hidden = !nat || !st.mic;
+  $("talkRow").hidden = !nat || mode !== "idle";
+  $("optTalk").checked = st.voiceOnly && st.mic;
+  $("restRow").hidden = $("talkRow").hidden || !(st.voiceOnly && st.mic);
+  for (const b of $("segFast").children) b.classList.toggle("on", +b.dataset.v === st.voiceFast);
+  $("restNote").textContent = st.voiceFast ? "Sped up and silent. 5 minutes becomes at most " + Math.round(300 / st.voiceFast) + " seconds, less when the screen isn't changing."
+    : "Those parts aren't in the video.";
+  for (const e of document.querySelectorAll(".natonly")) e.hidden = !nat;
+  $("optDen").checked = st.denoise; $("optTracks").checked = st.tracks;
+  $("optCam").checked = st.cam; $("camSub").hidden = !st.cam; $("optLast").checked = st.replay;
+  for (const [id, v] of [["segZoom", String(st.zoom)], ["segCamPos", st.camPos], ["segCamSize", st.camSize], ["segCamShape", st.camShape]])
+    for (const b of $(id).children) b.classList.toggle("on", b.dataset.v === v);
+  $("zoomNote").textContent = st.zoom && !st.maxH ? "Goes back out after 3 seconds without clicking or typing. Pick 1080p or 1440p below for the sharpest zoom on a 4K screen."
+    : "Goes back out after 3 seconds without clicking or typing.";
+  $("lastRow").hidden = !nat || !st.replay || mode !== "idle";
+  renderPrivate();
+  $("rowHold").hidden = !nat || !(st.voiceOnly && st.mic);
+  for (const b of $("segHold").children) b.classList.toggle("on", +b.dataset.v === st.voiceHold);
+  for (const b of $("segSize").children) b.classList.toggle("on", +b.dataset.v === (st.maxH || 0));
+  $("boost").value = st.micBoostDb;
+  $("boostV").textContent = st.micBoostDb ? "+" + st.micBoostDb + " dB" : "Off";
+  $("customSub").classList.toggle("show", st.quality === "custom");
+  $("mbps").value = st.bitrateMbps;
+  $("mbpsV").textContent = st.bitrateMbps + " Mbit/s";
+  $("rowEngine").hidden = !S.native;
+  $("rowFmt").hidden = nat;
+  for (const b of $("segEng").children) b.classList.toggle("on", b.dataset.v === st.engine);
+  $("sysNote").innerHTML = nat ? "What plays through your speakers or headphones." :
+    "In the box that appears, choose <b>Entire screen</b> and tick <b>Also share system audio</b>.";
+  renderChosen();
+  $("sizeNote").textContent = "About " + Math.round(mbPerMinute(st)) + " MB a minute" + (st.quality === "custom" ? "." : " for what's selected. Higher is sharper, smaller makes smaller files.");
+  if (mode === "idle" && !$("saved").classList.contains("show") && !/error|Couldn't|stopped/i.test($("status").textContent))
+    setStatus(nat ? "Press the red button to record." : "Press the red button, then pick a screen or window.");
+  const K = (k) => "<kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>" + k + "</kbd>";
+  const more = (nat && S.hotkeys && S.hotkeys.mess ? "<br>" + K("X") + " throws away the last thing you said." : "") +
+    (nat && st.replay && S.hotkeys && S.hotkeys.last ? "<br>" + K("S") + " saves the last 30 seconds." : "");
+  $("hint").innerHTML = (S.hotkey ? "<kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>R</kbd> stops and saves from anywhere."
+    : "Another program is using Ctrl+Alt+R, so stop from the taskbar window.") + more;
+  renderRecent();
+}
+
+function renderRecent() {
+  const box = $("recent");
+  box.textContent = "";
+  const list = S.settings.recent || [];
+  if (!list.length) { box.innerHTML = '<div class="empty">Nothing yet.</div>'; return; }
+  for (const it of list) {
+    const row = document.createElement("div");
+    row.className = "rec-item";
+    row.innerHTML = '<div class="info"><div class="nm"></div><div class="meta"></div></div>' +
+      '<button class="btn small" data-a="file">▶ Play</button>' +
+      '<button class="icon-btn" data-a="reveal" title="Show in folder">📂</button>' +
+      '<button class="icon-btn" data-a="forget" title="Remove from this list (the file stays)">✕</button>';
+    row.querySelector(".nm").textContent = it.name;
+    row.querySelector(".nm").title = it.path;
+    row.querySelector(".meta").textContent = fmtTime(it.seconds) + " · " + fmtSize(it.bytes) + " · " + fmtWhen(it.when);
+    row.addEventListener("click", async (e) => {
+      const a = e.target.closest("button")?.dataset.a;
+      if (!a) return;
+      try {
+        if (a === "forget") { S = await api("forget", { path: it.path }); renderState(); }
+        else await api("open", { what: a, path: it.path });
+      } catch (err) { setStatus(err.message, "err"); }
+    });
+    box.appendChild(row);
+  }
+}
+
+function isWaiting() { return !!(R && R.native && R.st && R.st.waiting && mode === "recording"); }
+function renderMode() {
+  const big = $("big");
+  big.classList.toggle("on", mode === "recording" || mode === "paused");
+  big.classList.toggle("paused", mode === "paused");
+  big.classList.toggle("waiting", isWaiting());
+  $("talkRow").hidden = !isNative() || mode !== "idle";
+  $("restRow").hidden = $("talkRow").hidden || !(S.settings.voiceOnly && S.settings.mic);
+  $("mess").hidden = !(R && R.native && (mode === "recording" || mode === "paused"));
+  $("lastRow").hidden = !isNative() || !S.settings.replay || mode !== "idle";
+  $("optsCam").disabled = $("optsPriv").disabled = $("optLast").disabled = mode !== "idle";
+  $("force").hidden = !(R && R.native && R.st && R.st.voice && mode === "recording");
+  if (!$("force").hidden) $("force").textContent = R.st.forced ? "Only when I talk" : "● Record anyway";
+  big.disabled = mode === "starting" || mode === "saving";
+  const label = mode === "idle" ? "Start recording" : "Stop and save";
+  big.title = label; big.setAttribute("aria-label", label);
+  $("pause").hidden = !(mode === "recording" || mode === "paused");
+  $("pause").textContent = mode === "paused" ? "● Resume" : "❚❚ Pause";
+  $("stop").hidden = !(mode === "recording" || mode === "paused");
+  $("time").classList.toggle("idle", mode === "idle");
+  const showM = R && (mode === "recording" || mode === "paused") && (R.native ? (R.sys || R.mic) : !!R.meter);
+  $("meters").hidden = !showM;
+  if (showM) {
+    $("mSysL").hidden = $("mSys").parentNode.hidden = R.native ? !R.sys : false;
+    $("mMicL").hidden = $("mMic").parentNode.hidden = R.native ? !R.mic : true;
+    $("mSysL").textContent = R.native ? "Computer" : "Sound";
+  }
+  const canPick = mode === "idle" || (R && R.native && (mode === "recording" || mode === "paused"));
+  for (const b of document.querySelectorAll("#grid .src, .tabs button, #srcRefresh")) b.disabled = !canPick;
+  if (!(R && R.native && (mode === "recording" || mode === "paused"))) pendingSwitch = null;
+  renderSwitch();
+  for (const id of ["opts", "optsSound"]) $(id).disabled = mode !== "idle";
+  $("change").disabled = $("useDefault").disabled = mode !== "idle";
+}
+
+// ---------- settings ----------
+async function saveSettings(patch) {
+  Object.assign(S.settings, patch);
+  renderState();
+  try {
+    S = await api("settings", S.settings); renderState();
+    if (S.settings.replay && mode === "idle" && patch.replay === undefined) syncLast();
+  }
+  catch (e) { setStatus(e.message, "err"); }
+}
+
+// ---------- recording ----------
+function pickMime(format, hasAudio) {
+  const mp4 = hasAudio
+    ? ["video/mp4;codecs=avc1.640033,mp4a.40.2", "video/mp4;codecs=avc1.4d0033,mp4a.40.2", "video/mp4;codecs=avc1,mp4a.40.2", "video/mp4;codecs=avc1,opus", "video/mp4"]
+    : ["video/mp4;codecs=avc1.640033", "video/mp4;codecs=avc1.4d0033", "video/mp4;codecs=avc1", "video/mp4"];
+  const webm = hasAudio
+    ? ["video/webm;codecs=vp9,opus", "video/webm;codecs=vp8,opus", "video/webm"]
+    : ["video/webm;codecs=vp9", "video/webm;codecs=vp8", "video/webm"];
+  const order = format === "webm" ? webm.concat(mp4) : mp4.concat(webm);
+  return order.find((m) => MediaRecorder.isTypeSupported(m)) || "";
+}
+
+// Bits per pixel per frame. Screens are mostly still, so this is far lower than for film.
+function bitrate(w, h, fps, quality) {
+  if (quality === "custom" && S) return Math.round(S.settings.bitrateMbps * 1e6);
+  const perFrame = { high: 0.08, small: 0.03 }[quality] || 0.05;
+  const v = w * h * fps * perFrame * (fps > 30 ? 0.7 : 1);
+  const cap = { high: 16e6, small: 6e6 }[quality] || 10e6;
+  return Math.round(Math.min(cap, Math.max(2e6, v)));
+}
+function screenPixels() {
+  const r = window.devicePixelRatio || 1;
+  return [Math.round(screen.width * r), Math.round(screen.height * r)];
+}
+function mbPerMinute(st) {
+  let [w, h] = screenPixels();
+  const src = SRC.find((x) => x.id === st.source && x.kind === "screen");
+  if (src) { w = src.w; h = src.h; }
+  if (isNative() && st.maxH && h > st.maxH) { w = Math.round(w * st.maxH / h); h = st.maxH; }
+  return (bitrate(w, h, st.fps, st.quality) + 160000) / 8 * 60 / 1e6;
+}
+
+function elapsed() {
+  if (R && R.native) return R.st ? R.st.seconds : 0;
+  if (!R || !R.t0) return 0;
+  const now = mode === "paused" ? R.pauseAt : performance.now();
+  return (now - R.t0 - R.pausedMs) / 1000;
+}
+
+let lastTitle = "";
+function tick() {
+  if (mode === "recording" || mode === "paused") {
+    const sec = elapsed();
+    $("time").textContent = fmtTime(sec);
+    const extra = R.bytes ? " · " + fmtSize(R.bytes) : "";
+    const warn = R.native ? nativeWarn() : (R.audioNote || (R.silent ? "no sound heard lately" : ""));
+    const wait = isWaiting();
+    if (wait) setStatus((R.st.fast ? "Fast-forwarding " + R.st.fast + "× until you talk" : "Waiting for you to talk") + extra + (warn ? " · " + warn : ""), warn ? "warn" : "wait");
+    else if (mode === "recording") setStatus("Recording" + extra + (warn ? " · " + warn : ""), warn ? "warn" : "");
+    const flash = flashText && Date.now() < flashUntil ? flashText : "";
+    const title = flash + (mode === "paused" ? "❚❚ Paused " : wait ? (R.st.fast ? "» Fast " : "○ Waiting ") : "● Recording ") + fmtTime(sec) + " – Screen Recorder";
+    if (title !== lastTitle) {
+      lastTitle = title;
+      api("status", { busy: true, title, clock: flash || fmtTime(sec), paused: mode === "paused", waiting: wait }).catch(() => {});
+    }
+  }
+}
+setInterval(tick, 250);
+setInterval(() => { // the sound meter
+  const m = R && R.meter;
+  if (!m) return;
+  if (mode !== "recording") { $("mSys").style.width = "0"; return; }
+  m.an.getByteTimeDomainData(m.buf);
+  let peak = 0;
+  for (const v of m.buf) peak = Math.max(peak, Math.abs(v - 128) / 128);
+  m.level = Math.max(peak, m.level * 0.85);
+  m.maxPeak = Math.max(m.maxPeak, peak);
+  $("mSys").style.width = Math.min(100, m.level * 250) + "%";
+  const now = performance.now();
+  if (peak > 0.02) { m.quietSince = now; R.silent = false; }
+  else if (now - m.quietSince > 10000) R.silent = true;
+}, 100);
+
+async function start(forceBrowser) {
+  if (mode !== "idle") return;
+  if (isNative() && !forceBrowser) return startNative();
+  if (!navigator.mediaDevices?.getDisplayMedia) { setStatus("Screen capture isn't available here.", "err"); return; }
+  const st = S.settings;
+  $("saved").classList.remove("show");
+  mode = "starting"; renderMode();
+  setStatus("Pick what to record…");
+  let display, mic = null, ctx = null;
+  const stopAll = () => {
+    for (const s of [display, mic]) s?.getTracks().forEach((t) => t.stop());
+    ctx?.close().catch(() => {});
+  };
+  try {
+    display = await navigator.mediaDevices.getDisplayMedia({
+      video: { frameRate: { ideal: st.fps, max: st.fps }, displaySurface: "monitor", cursor: "always" },
+      audio: st.systemAudio ? { echoCancellation: false, noiseSuppression: false, autoGainControl: false, suppressLocalAudioPlayback: false } : false,
+      systemAudio: st.systemAudio ? "include" : "exclude",
+      selfBrowserSurface: "exclude",
+      surfaceSwitching: "exclude",
+      monitorTypeSurfaces: "include",
+    });
+  } catch (e) {
+    mode = "idle"; renderMode();
+    if (e.name === "NotAllowedError" || e.name === "AbortError") setStatus("Press the red button, then pick a screen or window.");
+    else setStatus("Couldn't start: " + e.message, "err");
+    return;
+  }
+
+  const audioNotes = [];
+  if (st.mic) {
+    try {
+      mic = await navigator.mediaDevices.getUserMedia({ audio: st.micId ? { deviceId: { exact: st.micId } } : true });
+    } catch (e) {
+      try { mic = st.micId ? await navigator.mediaDevices.getUserMedia({ audio: true }) : null; } catch {}
+      if (!mic) audioNotes.push("no microphone");
+    }
+  }
+  const sysTracks = display.getAudioTracks();
+  if (st.systemAudio && !sysTracks.length) audioNotes.push("no computer sound");
+  const audioTracks = [...sysTracks, ...(mic ? mic.getAudioTracks() : [])];
+  let audioTrack = null;
+  if (audioTracks.length === 1) audioTrack = audioTracks[0];
+  else if (audioTracks.length > 1) {
+    ctx = new AudioContext({ sampleRate: 48000 });
+    const dest = ctx.createMediaStreamDestination();
+    for (const t of audioTracks) ctx.createMediaStreamSource(new MediaStream([t])).connect(dest);
+    audioTrack = dest.stream.getAudioTracks()[0];
+  }
+
+  let meter = null;
+  if (audioTrack) {
+    try {
+      if (!ctx) ctx = new AudioContext();
+      const an = ctx.createAnalyser();
+      an.fftSize = 1024;
+      ctx.createMediaStreamSource(new MediaStream([audioTrack])).connect(an);
+      if (ctx.state === "suspended") ctx.resume();
+      meter = { an, buf: new Uint8Array(an.fftSize), level: 0, maxPeak: 0, quietSince: performance.now() };
+    } catch {}
+  }
+
+  const vtrack = display.getVideoTracks()[0];
+  const vs = vtrack.getSettings();
+  const stream = new MediaStream(audioTrack ? [vtrack, audioTrack] : [vtrack]);
+  const mime = pickMime(st.format, !!audioTrack);
+  const ext = mime.startsWith("video/webm") ? "webm" : "mp4";
+  let rec;
+  const vbits = bitrate(vs.width || 1920, vs.height || 1080, st.fps, st.quality);
+  try {
+    rec = new MediaRecorder(stream, {
+      mimeType: mime || undefined,
+      videoBitsPerSecond: vbits,
+      audioBitsPerSecond: 160000,
+    });
+  } catch (e) {
+    stopAll(); mode = "idle"; renderMode();
+    setStatus("Couldn't start the recorder: " + e.message, "err");
+    return;
+  }
+
+  let file;
+  try { file = await api("start", { ext }); }
+  catch (e) { stopAll(); mode = "idle"; renderMode(); setStatus(e.message, "err"); return; }
+
+  R = { rec, file, display, stopAll, seq: 0, bytes: 0, chain: Promise.resolve(), failed: null,
+        t0: 0, pausedMs: 0, pauseAt: 0, audioNote: audioNotes.join(", "), hidden: false, mime, ext, meter, vbits, silent: false,
+        size: (vs.width || "?") + "×" + (vs.height || "?") };
+  window.__rec = R; // for tests
+
+  rec.ondataavailable = (ev) => {
+    if (!ev.data || !ev.data.size || R.failed) return;
+    const seq = R.seq++, blob = ev.data, cur = R;
+    cur.chain = cur.chain.then(() => upload(cur, blob, seq)).catch((err) => {
+      if (!cur.failed) { cur.failed = err; stop(); }
+    });
+  };
+  rec.onerror = (ev) => { if (!R.failed) { R.failed = ev.error || new Error("recorder error"); stop(); } };
+  vtrack.addEventListener("ended", () => stop()); // the window closed or sharing was stopped
+
+  if (st.hideWhileRecording) {
+    R.hidden = true;
+    await api("window", { action: "minimize" }).catch(() => {});
+    await sleep(450); // let the window finish shrinking so it isn't in the first frames
+  }
+  rec.start(1000);
+  R.t0 = performance.now();
+  if (meter) meter.quietSince = performance.now();
+  api("window", { action: "hidebar" }).catch(() => {}); // Windows' own "sharing" bar, if it can be hidden
+  mode = "recording"; renderMode(); tick();
+}
+
+async function upload(cur, blob, seq) {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      const r = await fetch("/api/chunk?id=" + cur.file.id + "&seq=" + seq, { method: "POST", headers: { "X-Token": TOKEN }, body: blob });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw Object.assign(new Error(j.error || ("HTTP " + r.status)), { fatal: r.status !== 503 });
+      cur.bytes = j.bytes;
+      return;
+    } catch (e) {
+      if (e.fatal || attempt >= 3) throw e;
+      await sleep(300 * (attempt + 1));
+    }
+  }
+}
+
+function togglePause() {
+  if (R && R.native) {
+    if (mode !== "recording" && mode !== "paused") return;
+    const p = mode === "recording";
+    mode = p ? "paused" : "recording";
+    api("native/pause", { pause: p }).catch(() => {});
+    if (p) setStatus("Paused. Press Resume to carry on.", "warn");
+    renderMode(); tick();
+    return;
+  }
+  if (mode === "recording") {
+    R.rec.pause(); R.pauseAt = performance.now(); mode = "paused";
+    setStatus("Paused. Press Resume to carry on.", "warn");
+  } else if (mode === "paused") {
+    R.rec.resume(); R.pausedMs += performance.now() - R.pauseAt; mode = "recording";
+  }
+  renderMode(); tick();
+}
+
+let stopping = null;
+function stop() {
+  if (!R || stopping) return stopping;
+  if (R.native) return (stopping = stopNative());
+  stopping = (async () => {
+    const cur = R;
+    const seconds = cur.t0 ? (mode === "paused" ? cur.pauseAt : performance.now()) - cur.t0 - cur.pausedMs : 0;
+    mode = "saving"; renderMode(); setStatus("Saving…");
+    if (cur.rec.state !== "inactive") {
+      await new Promise((res) => { cur.rec.addEventListener("stop", res, { once: true }); cur.rec.stop(); });
+    }
+    cur.stopAll();
+    await cur.chain; // every piece written
+    let item = null;
+    try {
+      if (cur.failed) throw cur.failed;
+      if (!cur.bytes) { await api("discard", { id: cur.file.id }); throw new Error("Nothing was recorded."); }
+      const res = await api("finish", { id: cur.file.id, seconds: seconds / 1000 });
+      S = res.state; item = res.item;
+      renderState();
+      $("time").textContent = fmtTime(item.seconds);
+      setStatus("Saved · " + fmtSize(item.bytes) + " · " + cur.size);
+      showSaved(item, cur.audioNote);
+    } catch (e) {
+      await api("discard", { id: cur.file.id }).catch(() => {});
+      setStatus("The recording stopped: " + e.message + (cur.bytes ? " What was recorded is in " + cur.file.name + "." : ""), "err");
+    }
+    R = null; mode = "idle"; lastTitle = ""; renderMode();
+    await api("status", { busy: false, title: "Screen Recorder" }).catch(() => {});
+    if (cur.hidden && S.settings.showAfterStop) api("window", { action: "restore" }).catch(() => {});
+    stopping = null;
+    return item;
+  })();
+  return stopping;
+}
+
+function showSaved(item, note) {
+  $("savedName").textContent = item.name;
+  $("savedName").title = item.path;
+  const n = $("savedNote");
+  n.hidden = !note;
+  if (note) n.textContent = note === "no computer sound"
+    ? "No computer sound was recorded. Next time pick Entire screen and tick Also share system audio."
+    : "Heads up: " + note + ".";
+  $("savedPlay").onclick = () => api("open", { what: "file", path: item.path }).catch((e) => setStatus(e.message, "err"));
+  $("savedShow").onclick = () => api("open", { what: "reveal", path: item.path }).catch((e) => setStatus(e.message, "err"));
+  $("saved").classList.add("show");
+}
+
+// ---------- the windows engine ----------
+function isNative() { return !!(S && S.native && S.settings.engine === "windows"); }
+
+let SRC = [];          // screens and windows
+let tab = "screen";
+let thumbStamp = Date.now();
+
+async function loadSources(newThumbs) {
+  try {
+    const r = await api("sources");
+    const before = SRC.map((s) => s.id + s.title + s.minimized).join("|");
+    SRC = r.sources;
+    if (newThumbs) thumbStamp = Date.now();
+    const sel = S.settings.source;
+    if (sel.startsWith("window:") && !SRC.some((s) => s.id === sel)) {
+      saveSettings({ source: "screen:1" });
+      setStatus("The window you picked was closed, so Screen 1 is selected.", "warn");
+    }
+    if (newThumbs || before !== SRC.map((s) => s.id + s.title + s.minimized).join("|")) renderGrid();
+    renderChosen();
+  } catch (e) { /* the list just stays as it was */ }
+}
+
+function renderGrid() {
+  for (const b of document.querySelectorAll(".tabs .tab")) {
+    b.classList.toggle("on", b.dataset.tab === tab);
+    const n = SRC.filter((s) => s.kind === b.dataset.tab).length;
+    if (b.dataset.tab === "region") continue;
+    b.textContent = (b.dataset.tab === "screen" ? "Screens" : "Windows") + (n ? " (" + n + ")" : "");
+  }
+  const g = $("grid");
+  if (tab === "region") { renderRegion(g); return; }
+  regionShown = "";
+  g.textContent = "";
+  const list = SRC.filter((s) => s.kind === tab);
+  if (!list.length) { g.innerHTML = '<div class="empty">' + (tab === "window" ? "No open windows found." : "No screens found.") + "</div>"; return; }
+  for (const s of list) {
+    const b = document.createElement("button");
+        b.className = "src" + (s.id === currentSource() ? " on" : "");
+    b.title = s.title + (s.sub ? "\n" + s.sub : "");
+    b.innerHTML = '<div class="th"></div><div class="nm"></div><div class="sb"></div>';
+    const img = new Image();
+    img.loading = "lazy";
+    img.src = "/api/thumb?id=" + encodeURIComponent(s.id) + "&w=240&t=" + TOKEN + "&r=" + thumbStamp;
+    if (s.minimized) img.className = "icon";
+    img.onerror = () => { const l = document.createElement("span"); l.className = "letter"; l.textContent = (s.title || "?")[0].toUpperCase(); img.replaceWith(l); };
+    b.querySelector(".th").appendChild(img);
+    b.querySelector(".nm").textContent = s.title;
+    b.querySelector(".sb").textContent = s.sub;
+        b.onclick = () => {
+      if (R && R.native) { pendingSwitch = s.id === currentSource() ? null : s.id; renderGrid(); renderSwitch(); return; }
+      saveSettings({ source: s.id }); renderGrid();
+    };
+    b.ondblclick = () => {
+      if (R && R.native) { pendingSwitch = s.id; doSwitch(); return; }
+      saveSettings({ source: s.id }); start();
+    };
+        b.disabled = !(mode === "idle" || (R && R.native && (mode === "recording" || mode === "paused")));
+    if (s.id === pendingSwitch) b.classList.add("pending");
+    g.appendChild(b);
+  }
+}
+
+function renderChosen() {
+  const el = $("chosen");
+  if (!isNative()) { el.textContent = ""; return; }
+    const cur = currentSource();
+  const s = SRC.find((x) => x.id === cur);
+  el.innerHTML = "";
+  const name = s ? s.title : (cur.startsWith("screen:") ? "Screen " + cur.slice(7) : cur.startsWith("region:") ? "part of Screen " + cur.split(":")[1] : "the chosen window");
+  el.append("Records: ");
+  const b = document.createElement("b"); b.textContent = name; el.append(b);
+    if (s && s.minimized && mode === "idle") el.append(" (it will be brought back up)");
+}
+
+let pendingSwitch = null;
+function currentSource() { return (R && R.native && R.st && R.st.source) || S.settings.source; }
+
+function renderSwitch() {
+  const box = $("switchBox");
+  const s = pendingSwitch && SRC.find((x) => x.id === pendingSwitch);
+  box.hidden = !s;
+  if (s) $("switchGo").textContent = "Switch to " + s.title;
+}
+
+async function doSwitch() {
+  const id = pendingSwitch;
+  if (!id || !R || !R.native) return;
+  pendingSwitch = null; renderSwitch();
+  $("switchGo").disabled = true;
+  try {
+    const st = await api("native/switch", { source: id });
+    if (R) R.st = st;
+    S.settings.source = id;
+    renderGrid(); renderChosen();
+  } catch (e) {
+    setStatus(e.message, "err");
+  } finally { $("switchGo").disabled = false; }
+}
+$("switchGo").onclick = doSwitch;
+$("switchNo").onclick = () => { pendingSwitch = null; renderSwitch(); renderGrid(); };
+
+// ---------- the Settings and Recordings panels ----------
+function openDrawer(id) {
+  for (const d of document.querySelectorAll(".drawer")) d.hidden = d.id !== id;
+    $("scrim").hidden = false;
+  camPreview();
+}
+function closeDrawers() {
+  for (const d of document.querySelectorAll(".drawer")) d.hidden = true;
+    $("scrim").hidden = true;
+  if (!camWorker) stopCam();
+}
+$("openSet").onclick = () => openDrawer("setDrawer");
+$("openRecs").onclick = () => openDrawer("recDrawer");
+$("scrim").onclick = closeDrawers;
+for (const b of document.querySelectorAll("[data-close]")) b.onclick = closeDrawers;
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("news").open) closeDrawers(); });
+$("openFolder2").onclick = () => api("open", { what: "folder" }).catch((e) => setStatus(e.message, "err"));
+$("optTalk").onchange = (e) => {
+  const on = e.target.checked;
+  saveSettings(on ? { voiceOnly: true, mic: true } : { voiceOnly: false }); // it needs the microphone
+  if (on) loadMics(false);
+};
+$("segFast").onclick = (e) => { const b = e.target.closest("button"); if (b) saveSettings({ voiceFast: +b.dataset.v }); };
+$("segHold").onclick = (e) => { const b = e.target.closest("button"); if (b) saveSettings({ voiceHold: +b.dataset.v }); };
+$("force").onclick = () => {
+  if (!R || !R.st) return;
+  const on = !R.st.forced;
+  R.st.forced = on; if (on) R.st.waiting = false;
+  api("native/force", { on }).catch(() => {});
+  renderMode(); tick();
+};
+$("segSize").onclick = (e) => { const b = e.target.closest("button"); if (b) saveSettings({ maxH: +b.dataset.v }); };
+$("boost").oninput = (e) => { $("boostV").textContent = +e.target.value ? "+" + e.target.value + " dB" : "Off"; };
+$("boost").onchange = (e) => saveSettings({ micBoostDb: +e.target.value });
+$("mbps").oninput = (e) => { $("mbpsV").textContent = e.target.value + " Mbit/s"; };
+$("mbps").onchange = (e) => saveSettings({ bitrateMbps: +e.target.value });
+
+async function startNative() {
+  const st = S.settings;
+  $("saved").classList.remove("show");
+  const src = SRC.find((x) => x.id === st.source) || { id: st.source, kind: st.source.split(":")[0], title: "" };
+  mode = "starting"; renderMode(); setStatus("Starting…");
+  R = { native: true, sys: st.systemAudio, mic: st.mic, st: null, hidden: false, file: null, poll: 0 };
+  window.__rec = R;
+  await startCam().catch(() => {});
+  if (src.kind !== "window" && st.hideWhileRecording) {
+    R.hidden = true;
+    await api("window", { action: "minimize" }).catch(() => {});
+    await sleep(450);
+  }
+  try {
+    const r = await api("native/start", { source: src.id });
+    R.file = r; R.st = r.status;
+  } catch (e) {
+    const hidden = R.hidden;
+    R = null; mode = "idle"; renderMode();
+    if (hidden) api("window", { action: "restore" }).catch(() => {});
+    setStatus("Couldn't start: " + e.message, "err");
+    stopCam(); syncLast();
+    showFallback();
+    return;
+  }
+  mode = "recording"; renderMode(); tick();
+  R.poll = setInterval(pollNative, 250);
+}
+
+// If recording by itself fails, offer the old way once.
+function showFallback() {
+  const el = $("status");
+  const b = document.createElement("button");
+  b.className = "btn small"; b.style.marginLeft = "8px";
+  b.textContent = "Try the old way";
+  b.onclick = () => { b.remove(); start(true); };
+  el.appendChild(b);
+}
+
+async function pollNative() {
+  const cur = R;
+  if (!cur || !cur.native) return;
+  try {
+    const st = await api("native/status");
+    if (R !== cur) return;
+        const was = cur.st && cur.st.source;
+    const w0 = cur.st && (cur.st.waiting + "|" + cur.st.forced);
+    cur.st = st;
+    if (w0 !== st.waiting + "|" + st.forced) { renderMode(); tick(); }
+    if (st.source && st.source !== was) { renderGrid(); renderChosen(); }
+    $("mSys").style.width = Math.min(100, (st.sysLevel || 0) * 250) + "%";
+    $("mMic").style.width = Math.min(100, (st.micLevel || 0) * 250) + "%";
+    if (st.bytes) cur.bytes = st.bytes;
+    if (st.err && mode === "recording") stop();
+    else if (!st.running && mode === "recording") stop();
+  } catch {}
+}
+
+function nativeWarn() {
+  const st = R && R.st;
+  if (!st) return "";
+  const w = [];
+  if (st.sysNote) w.push(st.sysNote);
+  if (st.micNote) w.push(st.micNote);
+  if (R.camNote) w.push(R.camNote);
+  if (st.err) w.push(st.err);
+  if (!w.length && st.seconds > 10) {
+    if (R.mic && !st.micOK) w.push("no sound from the microphone yet");
+  }
+  if (!w.length && st.dropped > st.frames / 4 && st.frames > 60) w.push("the PC is struggling: try 30 fps");
+  return w.join(" · ");
+}
+
+async function stopNative() {
+  const cur = R;
+  clearInterval(cur.poll);
+  mode = "saving"; renderMode(); setStatus("Saving…");
+  try {
+    const res = await api("native/stop");
+    S = res.state; renderState();
+    const item = res.item;
+    $("time").textContent = fmtTime(item.seconds);
+    setStatus("Saved · " + fmtSize(item.bytes) + (cur.st && cur.st.size ? " · " + cur.st.size : ""));
+    showSaved(item, res.warning || (cur.st && cur.st.voice && item.seconds < 0.5 ? "no talking was heard, so there is almost nothing in this video" : "") || (cur.st && (cur.st.sysNote || cur.st.micNote)) || "");
+  } catch (e) {
+    setStatus("The recording stopped: " + e.message, "err");
+  }
+    R = null; mode = "idle"; lastTitle = ""; flashText = ""; renderMode();
+  stopCam();
+  await api("status", { busy: false, title: "Screen Recorder" }).catch(() => {});
+  if (cur.hidden && S.settings.showAfterStop) api("window", { action: "restore" }).catch(() => {});
+  stopping = null;
+  syncLast();
+}
+
+// ---------- "I messed up" ----------
+let flashText = "", flashUntil = 0, putBackUntil = 0;
+async function messUp() {
+  if (!R || !R.native || (mode !== "recording" && mode !== "paused")) return;
+  
+  try {
+    const r = await api("native/messup");
+    flashText = "−" + fmtTime(Math.round(r.seconds)); flashUntil = Date.now() + 2500;
+    putBackUntil = Date.now() + 8000;
+    $("mess").textContent = "Put back " + fmtTime(Math.round(r.seconds));
+    $("mess").dataset.back = "1";
+    setTimeout(() => { if (Date.now() >= putBackUntil - 50) resetMess(); }, 8000);
+  } catch (e) { flashText = "nothing cut"; flashUntil = Date.now() + 1500; }
+  tick();
+}
+function resetMess() { $("mess").textContent = "↶ I messed up"; delete $("mess").dataset.back; putBackUntil = 0; }
+async function putBack() {
+  resetMess();
+  await api("native/putback").catch(() => {});
+  flashText = "put back"; flashUntil = Date.now() + 1500; tick();
+}
+$("mess").onclick = () => ($("mess").dataset.back ? putBack() : messUp());
+
+// ---------- the last 30 seconds ----------
+async function syncLast() {
+  try {
+    const r = await api("replay/sync");
+    if (S.settings.replay && r.error) setStatus("Can't keep the last 30 seconds: " + r.error, "err");
+  } catch {}
+}
+let savingLast = false;
+async function saveLast() {
+  if (savingLast || mode !== "idle") return;
+  savingLast = true; $("saveLast").disabled = true; $("saveLast").textContent = "Saving…";
+  try {
+    const r = await api("replay/save");
+    S = r.state; renderState(); showSaved(r.item, "");
+    setStatus("Saved the last " + Math.round(r.item.seconds) + " seconds · " + fmtSize(r.item.bytes));
+  } catch (e) { setStatus(e.message, "err"); }
+  savingLast = false; $("saveLast").disabled = false; $("saveLast").textContent = "⏺ Save the last 30 seconds";
+}
+$("saveLast").onclick = saveLast;
+$("optLast").onchange = async (e) => { await saveSettings({ replay: e.target.checked }); syncLast(); renderMode(); };
+
+// ---------- part of a screen ----------
+let regionShown = "";
+function renderRegion(g) {
+  const screens = SRC.filter((s) => s.kind === "screen");
+  const part = currentSource().startsWith("region:") ? currentSource().split(":").map(Number) : null;
+  const n = part ? part[1] : (g.dataset.screen ? +g.dataset.screen : 1);
+  const scr = screens[n - 1] || screens[0];
+  if (!scr) { g.innerHTML = '<div class="empty">No screens found.</div>'; return; }
+  const key = scr.id + "|" + thumbStamp + "|" + mode;
+  const place = () => {
+    const b = g.querySelector(".box"), p = currentSource().startsWith("region:") ? currentSource().split(":").map(Number) : null;
+    b.hidden = !p;
+    if (p) Object.assign(b.style, { left: p[2] / scr.w * 100 + "%", top: p[3] / scr.h * 100 + "%", width: p[4] / scr.w * 100 + "%", height: p[5] / scr.h * 100 + "%" });
+    g.querySelector(".size").textContent = p ? p[4] + "×" + p[5] : "Drag a box over the part you want.";
+  };
+  if (regionShown === key && g.querySelector(".region")) { place(); return; }
+  regionShown = key;
+  g.innerHTML = '<div class="regbar"><div class="seg"></div><span class="size"></span></div><div class="region"><img alt=""><div class="box" hidden></div></div>';
+  const seg = g.querySelector(".seg");
+  seg.hidden = screens.length < 2;
+  for (const s of screens) {
+    const b = document.createElement("button"); b.textContent = s.title; b.classList.toggle("on", s === scr);
+    b.onclick = () => { if (mode !== "idle") return; g.dataset.screen = s.id.slice(7); if (S.settings.source.startsWith("region:")) saveSettings({ source: s.id }); regionShown = ""; renderGrid(); };
+    seg.appendChild(b);
+  }
+  const area = g.querySelector(".region"), img = area.querySelector("img"), box = area.querySelector(".box");
+  area.style.aspectRatio = scr.w + " / " + scr.h;
+  img.src = "/api/thumb?id=" + scr.id + "&w=1280&t=" + TOKEN + "&r=" + thumbStamp;
+  let from = null;
+  const at = (e) => { const r = area.getBoundingClientRect(); return [Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)), Math.max(0, Math.min(1, (e.clientY - r.top) / r.height))]; };
+  area.onpointerdown = (e) => { if (mode !== "idle") return; from = at(e); area.setPointerCapture(e.pointerId); };
+  const rectOf = (e) => { const [x, y] = at(e); return [Math.min(x, from[0]), Math.min(y, from[1]), Math.abs(x - from[0]), Math.abs(y - from[1])]; };
+  area.onpointermove = (e) => {
+    if (!from) return;
+    const [x, y, w, h] = rectOf(e);
+    box.hidden = false;
+    Object.assign(box.style, { left: x * 100 + "%", top: y * 100 + "%", width: w * 100 + "%", height: h * 100 + "%" });
+    g.querySelector(".size").textContent = Math.round(w * scr.w) + "×" + Math.round(h * scr.h);
+  };
+  area.onpointerup = (e) => {
+    if (!from) return;
+    const [x, y, w, h] = rectOf(e); from = null;
+    const p = [x * scr.w, y * scr.h, w * scr.w, h * scr.h].map(Math.round);
+    if (p[2] < 64 || p[3] < 64) { place(); return; }
+    saveSettings({ source: "region:" + scr.id.slice(7) + ":" + p.join(":") }).then(place);
+  };
+  place();
+}
+
+// ---------- private windows ----------
+function renderPrivate() {
+  if (!S) return;
+  const on = (S.settings.private || []).map((x) => x.toLowerCase());
+  const names = new Map();
+  for (const x of S.settings.private || []) names.set(x.toLowerCase(), x);
+  for (const s of SRC) if (s.kind === "window" && !/this app/.test(s.sub)) { const n = s.sub.split(" · ")[0]; if (/\.exe$/i.test(n)) names.set(n.toLowerCase(), names.get(n.toLowerCase()) || n); }
+  const box = $("privChips"); box.textContent = "";
+  for (const [k, n] of [...names].sort()) {
+    const b = document.createElement("button");
+    b.textContent = (on.includes(k) ? "■ " : "") + n.replace(/\.exe$/i, ""); b.title = n;
+    b.classList.toggle("on", on.includes(k));
+    b.onclick = () => saveSettings({ private: on.includes(k) ? S.settings.private.filter((x) => x.toLowerCase() !== k) : [...(S.settings.private || []), n] });
+    box.appendChild(b);
+  }
+  if (!names.size) box.textContent = "Open the program first, then come back here.";
+}
+
+// ---------- webcam ----------
+let camStream = null, camWorker = null;
+async function openCam() {
+  if (camStream) return camStream;
+  const id = S.settings.camId;
+  const v = { width: { ideal: 640 }, height: { ideal: 360 }, frameRate: { ideal: 30 } };
+  try { camStream = await navigator.mediaDevices.getUserMedia({ video: id ? { ...v, deviceId: { exact: id } } : v }); }
+  catch (e) { if (!id) throw e; camStream = await navigator.mediaDevices.getUserMedia({ video: v }); }
+  return camStream;
+}
+// The worker keeps going while this window is minimized; ordinary page timers would slow down.
+const CAM_WORKER = `onmessage = async (e) => {
+  const { readable, url, token } = e.data, rd = readable.getReader();
+  let cv, cx, busy = false, last = 0;
+  for (;;) {
+    const { value: f, done } = await rd.read();
+    if (done) break;
+    const now = performance.now();
+    if (!busy && now - last > 30) {
+      last = now; busy = true;
+      const h = 360, w = Math.round(h * f.displayWidth / f.displayHeight / 2) * 2;
+      if (!cv || cv.width !== w) { cv = new OffscreenCanvas(w, h); cx = cv.getContext("2d", { willReadFrequently: true }); }
+      cx.drawImage(f, 0, 0, w, h);
+      fetch(url + "?w=" + w + "&h=" + h, { method: "POST", headers: { "X-Token": token }, body: cx.getImageData(0, 0, w, h).data })
+        .catch(() => {}).finally(() => { busy = false; });
+    }
+    f.close();
+  }
+}`;
+async function startCam() {
+  if (!S.settings.cam || camWorker) return;
+  try {
+    const s = await openCam();
+    const track = s.getVideoTracks()[0].clone();
+    const { readable } = new MediaStreamTrackProcessor({ track, maxBufferSize: 2 });
+    camWorker = new Worker(URL.createObjectURL(new Blob([CAM_WORKER], { type: "text/javascript" })));
+    camWorker.track = track;
+    camWorker.postMessage({ readable, url: location.origin + "/api/cam", token: TOKEN }, [readable]);
+  } catch (e) { if (R) R.camNote = "no webcam (" + e.message + ")"; }
+}
+function stopCam() {
+  if (camWorker) { camWorker.track.stop(); camWorker.terminate(); camWorker = null; }
+  if ($("setDrawer").hidden && camStream) { camStream.getTracks().forEach((t) => t.stop()); camStream = null; }
+}
+async function camPreview() {
+  if (!isNative() || !S.settings.cam || $("setDrawer").hidden) { if (!camWorker) stopCam(); return; }
+  try {
+    const s = await openCam();
+    $("camView").srcObject = s; $("camView").play().catch(() => {});
+    const devs = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === "videoinput");
+    const sel = $("camSel"); sel.textContent = "";
+    devs.forEach((d, i) => sel.add(new Option(d.label || "Camera " + (i + 1), d.deviceId)));
+    const cur = s.getVideoTracks()[0].getSettings().deviceId;
+    sel.value = devs.some((d) => d.deviceId === S.settings.camId) ? S.settings.camId : cur;
+    $("camNote").textContent = "On top of whatever you record.";
+  } catch (e) { $("camNote").textContent = "Couldn't open a webcam (" + e.message + ")."; }
+}
+$("optCam").onchange = async (e) => { await saveSettings({ cam: e.target.checked }); camPreview(); };
+$("camSel").onchange = async (e) => {
+  await saveSettings({ camId: e.target.value });
+  if (camStream) { camStream.getTracks().forEach((t) => t.stop()); camStream = null; }
+  camPreview();
+};
+for (const [id, key] of [["segCamPos", "camPos"], ["segCamSize", "camSize"], ["segCamShape", "camShape"]])
+  $(id).onclick = (e) => { const b = e.target.closest("button"); if (b) saveSettings({ [key]: b.dataset.v }); };
+$("segZoom").onclick = (e) => { const b = e.target.closest("button"); if (b) saveSettings({ zoom: +b.dataset.v }); };
+$("optDen").onchange = (e) => saveSettings({ denoise: e.target.checked }).then(syncLast);
+$("optTracks").onchange = (e) => saveSettings({ tracks: e.target.checked });
+
+// ---------- microphones ----------
+async function loadMics(askPermission) {
+  if (isNative()) {
+    try {
+      const r = await api("mics");
+      const sel = $("micSel");
+      sel.textContent = "";
+      sel.add(new Option("Default microphone", ""));
+      for (const m of r.mics) sel.add(new Option(m.name + (m.default ? " (default)" : ""), m.id));
+      sel.value = [...sel.options].some((o) => o.value === S.settings.nativeMicId) ? S.settings.nativeMicId : "";
+      $("micNote").textContent = r.mics.length ? r.mics.length + (r.mics.length === 1 ? " microphone" : " microphones") + " found. Mixed with the computer sound."
+        : "Windows didn't report any microphone that is turned on.";
+    } catch (e) { $("micNote").textContent = e.message; }
+    return;
+  }
+  if (!navigator.mediaDevices?.enumerateDevices) return;
+  try {
+    let devs = await navigator.mediaDevices.enumerateDevices();
+    if (askPermission && !devs.some((d) => d.kind === "audioinput" && d.label)) {
+      const s = await navigator.mediaDevices.getUserMedia({ audio: true });
+      s.getTracks().forEach((t) => t.stop());
+      devs = await navigator.mediaDevices.enumerateDevices();
+    }
+    const sel = $("micSel");
+    sel.textContent = "";
+    sel.add(new Option("Default microphone", ""));
+    devs.filter((d) => d.kind === "audioinput" && d.deviceId && d.deviceId !== "default" && d.deviceId !== "communications")
+        .forEach((d, i) => sel.add(new Option(d.label || "Microphone " + (i + 1), d.deviceId)));
+    sel.value = [...sel.options].some((o) => o.value === S.settings.micId) ? S.settings.micId : "";
+    $("micNote").textContent = "Your voice, mixed with the computer sound.";
+  } catch (e) {
+    $("micNote").textContent = "Couldn't reach a microphone (" + e.message + ").";
+  }
+}
+
+// ---------- wiring ----------
+$("big").onclick = () => (mode === "idle" ? start() : stop());
+$("stop").onclick = () => stop();
+$("pause").onclick = () => togglePause();
+$("change").onclick = async () => {
+  try { const r = await api("pickfolder"); if (!r.cancel) { S = r; renderState(); } }
+  catch (e) { setStatus(e.message, "err"); }
+};
+$("useDefault").onclick = () => saveSettings({ folder: "" });
+$("openFolder").onclick = () => api("open", { what: "folder" }).catch((e) => setStatus(e.message, "err"));
+$("segEng").onclick = (e) => { const b = e.target.closest("button"); if (b) { saveSettings({ engine: b.dataset.v }); if (b.dataset.v === "windows") loadSources(true); } };
+$("micRefresh").onclick = () => loadMics(true);
+$("srcRefresh").onclick = () => loadSources(true);
+for (const b of document.querySelectorAll(".tabs .tab")) b.onclick = () => { tab = b.dataset.tab; renderGrid(); loadSources(true); };
+window.addEventListener("focus", () => { if (mode === "idle" && isNative()) loadSources(tab === "window"); });
+setInterval(() => { if (mode === "idle" && isNative() && !document.hidden) loadSources(false); }, 5000);
+$("optSys").onchange = (e) => saveSettings({ systemAudio: e.target.checked });
+$("optMic").onchange = (e) => { saveSettings({ mic: e.target.checked }); if (e.target.checked) loadMics(!isNative()); };
+$("micSel").onchange = (e) => saveSettings(isNative() ? { nativeMicId: e.target.value } : { micId: e.target.value });
+$("optHide").onchange = (e) => saveSettings({ hideWhileRecording: e.target.checked });
+$("optShow").onchange = (e) => saveSettings({ showAfterStop: e.target.checked });
+for (const [id, key, num] of [["segFps", "fps", true], ["segQ", "quality"], ["segFmt", "format"]])
+  $(id).onclick = (e) => { const b = e.target.closest("button"); if (b) saveSettings({ [key]: num ? +b.dataset.v : b.dataset.v }); };
+
+$("ver").onclick = () => {
+  const body = $("newsBody");
+  body.textContent = "";
+  for (const v of WHATS_NEW) {
+    const h = document.createElement("h4"); h.textContent = "Version " + v.v; body.appendChild(h);
+    const ul = document.createElement("ul");
+    for (const it of v.items) { const li = document.createElement("li"); li.textContent = it; ul.appendChild(li); }
+    body.appendChild(ul);
+  }
+  $("news").showModal();
+  if (S.settings.lastSeenVersion !== S.version) saveSettings({ lastSeenVersion: S.version });
+};
+$("newsClose").onclick = () => $("news").close();
+$("newsCheck").onclick = async () => {
+  await checkUpdate(true);
+  const m = $("newsMsg");
+  m.hidden = false;
+  m.textContent = upd ? "Version " + upd.version + " is ready to install. Close this and press Update now."
+    : "No newer version found in this program's folder, Downloads or Desktop.";
+};
+
+// ---------- updates ----------
+let upd = null;
+async function checkUpdate(force) {
+  if (!force && mode !== "idle") return;
+  try { const r = await api("update/check"); upd = r.found ? r.update : null; } catch { return; }
+  renderUpdate();
+}
+function renderUpdate() {
+  $("upd").hidden = !upd;
+  if (!upd) return;
+  $("updT").textContent = "Version " + upd.version + " is ready";
+  $("updS").textContent = "Found in " + upd.where + ". Your recordings and settings stay.";
+  $("updGo").disabled = mode !== "idle";
+}
+$("updGo").onclick = async () => {
+  if (!upd || mode !== "idle") return;
+  $("updGo").disabled = true;
+  $("updT").textContent = "Updating…";
+  try {
+    await api("update/apply");
+    $("updS").textContent = "The new version is opening. This window will close.";
+  } catch (e) {
+    $("updT").textContent = "Couldn't update";
+    $("updS").textContent = e.message;
+    $("updGo").disabled = false;
+  }
+};
+setInterval(checkUpdate, 10 * 60 * 1000);
+
+// The Ctrl+Alt+R hotkey (sent by the program).
+window.onPill = (what) => { // buttons on the small floating control
+  if (what === "stop") { if (mode === "recording" || mode === "paused") stop(); }
+  else if (what === "pause") togglePause();
+  else if (what === "mess") messUp();
+  else if (what === "last") saveLast();
+};
+window.onHotkey = () => {
+  if (mode === "recording" || mode === "paused") stop();
+  else if (mode === "idle") api("window", { action: "restore" }).catch(() => {});
+};
+// Closing the window during a recording: save first, then close.
+window.app = {
+  async closeRequested() {
+    if (R) await stop();
+    await api("quit").catch(() => {});
+  },
+};
+document.addEventListener("contextmenu", (e) => { if (!e.target.closest(".path")) e.preventDefault(); });
+
+(async function init() {
+  try { S = await api("state"); }
+  catch (e) { setStatus("The app's server didn't answer: " + e.message, "err"); return; }
+    tab = (S.settings.source || "").startsWith("window:") ? "window" : (S.settings.source || "").startsWith("region:") ? "region" : "screen";
+  renderState(); renderMode();
+  if (S.settings.mic) loadMics(false);
+  if (isNative()) { loadSources(true).then(renderPrivate); syncLast(); }
+  checkUpdate();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,9 @@
+*.exe
+*.zip
+*.log
+*.mp4
+*.webm
+*.pem
+*.key
+.env
+__pycache__/

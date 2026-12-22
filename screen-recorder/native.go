@@ -73,7 +73,8 @@ type NativeStatus struct {
 	Forced   bool    `json:"forced"`  // … but "Record anyway" is on
 	Cuts     int     `json:"cuts"`    // takes thrown away
 	Replay   int     `json:"replay"`
-	Fast     int     `json:"fast"` // fast-forwarding at this speed now (0 = not)
+	Fast     int     `json:"fast"`   // fast-forwarding at this speed now (0 = not)
+	Frozen   bool    `json:"frozen"` // the recorded window is minimized
 	Err      string  `json:"err,omitempty"`
 }
 

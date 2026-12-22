@@ -6,7 +6,8 @@ package main
 //   ddaScreen  – a whole screen through DXGI Desktop Duplication (the graphics card hands us
 //                the finished desktop picture; fast even at 4K). Falls back to gdiScreen.
 //   gdiScreen  – a whole screen with BitBlt (slower, works everywhere).
-//   gdiWindow  – one window with PrintWindow, even when other windows cover it.
+//   wgcWindow  – one window from the graphics card (capture_wgc_windows.go).
+//   gdiWindow  – one window with PrintWindow: slower, used when wgcWindow can't be.
 // Each returns a BGRA frameSrc with the mouse pointer in it; nv12.go turns that into video.
 // Interface method numbers are from the mingw-w64 headers (d3d11.h, dxgi.h, dxgi1_2.h).
 
@@ -108,7 +109,10 @@ type gdiWindow struct {
 	win    *dib
 	last   frameSrc
 	cursor bool
+	small  bool
 }
+
+func (g *gdiWindow) frozen() bool { return g.small }
 
 func newGDIWindow(hwnd uintptr, cursor bool) *gdiWindow {
 	g := &gdiWindow{hwnd: hwnd, cursor: cursor}
@@ -122,7 +126,9 @@ func (g *gdiWindow) grab() (frameSrc, error) {
 	if r, _, _ := nIsWindow.Call(g.hwnd); r == 0 {
 		return g.last, errWindowGone
 	}
-	if r, _, _ := pIsIconic.Call(g.hwnd); r != 0 && g.last.rows != nil { // minimized: keep the last picture
+	r, _, _ := pIsIconic.Call(g.hwnd)
+	g.small = r != 0
+	if g.small && g.last.rows != nil { // minimized: keep the last picture
 		return g.last, nil
 	}
 	wr, fr := visibleRect(g.hwnd)

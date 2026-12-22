@@ -126,6 +126,7 @@ type rec struct {
 	shown   int64 // the last frame number written
 
 	frames, dropped, busy           atomic.Int64
+	frozen                          atomic.Bool // the window is minimized, so its picture stands still
 	grabNs, convNs, writeNs, writes atomic.Int64
 	capName, source                 atomic.Value
 	errMu                           sync.Mutex
@@ -417,6 +418,13 @@ func (r *rec) encodeLoop() {
 // grab takes a picture, moving to the slower way if the fast one was taken away.
 func (r *rec) grab() (frameSrc, error) {
 	f, err := r.cap.grab()
+	if z, ok := r.cap.(interface{ frozen() bool }); ok {
+		if z.frozen() != r.frozen.Swap(z.frozen()) {
+			log.Printf("the recorded window is minimized: %v", z.frozen())
+		}
+	} else {
+		r.frozen.Store(false)
+	}
 	if err != errDDALost {
 		return f, err
 	}
@@ -436,6 +444,7 @@ func (r *rec) videoLoop() {
 	defer close(r.jobs)
 	fps := int64(r.opts.FPS)
 	last, opens := int64(0), int64(0)
+	upTo := int64(0) // the clock's frame when the last picture was taken
 	var fast *fastStep
 	if r.opts.VoiceFast > 0 {
 		fast = newFastStep(r.opts.VoiceFast, r.opts.FPS)
@@ -519,9 +528,10 @@ func (r *rec) videoLoop() {
 		r.convNs.Add(int64(time.Since(t1)))
 		if jumped {
 			opens = nowOpens
+			upTo = idx // the lead-in it fills isn't time we were too slow for
 			idx = last + 1
 		} else {
-			r.dropped.Add(idx - last - 1)
+			r.dropped.Add(max(0, idx-max(last, upTo)-1))
 		}
 		r.emit(buf, idx)
 		last = idx
@@ -1019,6 +1029,7 @@ func (r *rec) Status() NativeStatus {
 	}
 	st.Waiting, st.Paused, st.Forced, _ = r.gate.state()
 	st.Voice = r.gate.mic != nil
+	st.Frozen = r.frozen.Load()
 	if r.opts.VoiceFast > 0 && r.gate.fastOK() {
 		st.Fast = r.opts.VoiceFast
 	}

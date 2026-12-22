@@ -66,8 +66,7 @@ func main() {
 	if os.Getenv("SCREENREC_TOKEN") != "" {
 		a.token = os.Getenv("SCREENREC_TOKEN")
 	}
-	a.hotkey = "Ctrl+Alt+R"
-	a.hotkeys = map[string]bool{"mess": true, "last": true}
+	a.hotkeys = map[string]string{"stop": "R", "mess": "X", "last": "S"}
 
 	ln, port, ok := listen()
 	if !ok {

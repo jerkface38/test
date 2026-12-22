@@ -357,3 +357,17 @@ func TestDenoise(t *testing.T) {
 		t.Error("not cleaner")
 	}
 }
+
+// Talking again after a break must not count the lead-in as skipped pictures (his log, 1.6.0).
+func TestLeadInIsNotSkipped(t *testing.T) {
+	t.Parallel()
+	r, b, _ := startFake(t, NativeOpts{System: true, Mic: true, VoiceOnly: true, VoiceHold: 1, VoiceFast: 16})
+	b.until(17) // the fake speaker starts again every 7 s
+	st := r.Status()
+	if err := r.Stop(); err != nil {
+		t.Fatal(err)
+	}
+	if st.Dropped > 12 {
+		t.Fatalf("%d of %d counted as skipped", st.Dropped, st.Frames)
+	}
+}

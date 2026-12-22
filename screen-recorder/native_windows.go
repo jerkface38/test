@@ -1068,9 +1068,12 @@ func (*winBackend) fallback(id string) (capturer, error) {
 		}
 		id, crop = screen, &cropCap{nil, x, y, w, h}
 	}
-	_, _, mon, err := resolve(id)
+	_, hwnd, mon, err := resolve(id)
 	if err != nil {
 		return nil, err
+	}
+	if hwnd != 0 {
+		return newGDIWindow(hwnd, true), nil
 	}
 	g, err := newGDIScreen(mon, true)
 	if err != nil {
@@ -1095,7 +1098,7 @@ func capturerFor(id string) (capturer, string, error) {
 			pSetForegroundWindow.Call(hwnd)
 			time.Sleep(600 * time.Millisecond)
 		}
-		return newGDIWindow(hwnd, true), src.ID, nil
+		return newWindowCapturer(hwnd), src.ID, nil
 	}
 	c := newScreenCapturer(mon)
 	if c == nil {

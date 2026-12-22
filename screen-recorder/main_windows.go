@@ -127,6 +127,8 @@ var (
 	iidIShellItem       = windows.GUID{Data1: 0x43826D1E, Data2: 0xE718, Data3: 0x42EE, Data4: [8]byte{0xBC, 0x55, 0xA1, 0xE2, 0x61, 0xC3, 0x7B, 0xFE}}
 )
 
+//
+//go:uintptrescapes
 func comCall(obj uintptr, index int, args ...uintptr) uintptr {
 	vtbl := *(*uintptr)(unsafe.Pointer(obj))
 	fn := *(*uintptr)(unsafe.Pointer(vtbl + uintptr(index)*unsafe.Sizeof(uintptr(0))))
@@ -198,21 +200,28 @@ type winMsg struct {
 	priv    uint32
 }
 
-// startHotkeys registers Ctrl+Alt+<letter> shortcuts on their own thread and says which worked.
-func startHotkeys(keys map[rune]func()) map[rune]bool {
-	res := make(chan map[rune]bool)
+// otherKeys are tried in turn when another program already has a shortcut.
+var otherKeys = map[rune]string{'R': "EQ", 'X': "ZU", 'S': "LK"}
+
+// startHotkeys registers Ctrl+Alt+<letter> shortcuts on their own thread and says which letter
+// each one got (none if they were all taken).
+func startHotkeys(keys map[rune]func()) map[rune]string {
+	res := make(chan map[rune]string)
 	go func() {
 		runtime.LockOSThread()
 		const modAlt, modCtrl, modNoRepeat = 0x1, 0x2, 0x4000
-		ok := map[rune]bool{}
+		got := map[rune]string{}
 		for k := range keys {
-			r, _, _ := pRegisterHotKey.Call(0, uintptr(k), modAlt|modCtrl|modNoRepeat, uintptr(k))
-			ok[k] = r != 0
-			if r == 0 {
-				log.Printf("Ctrl+Alt+%c is taken by another program", k)
+			for _, try := range string(k) + otherKeys[k] {
+				r, _, _ := pRegisterHotKey.Call(0, uintptr(k), modAlt|modCtrl|modNoRepeat, uintptr(try))
+				if r != 0 {
+					got[k] = string(try)
+					break
+				}
+				log.Printf("Ctrl+Alt+%c is taken by another program", try)
 			}
 		}
-		res <- ok
+		res <- got
 		var m winMsg
 		for {
 			got, _, _ := pGetMessageW.Call(uintptr(unsafe.Pointer(&m)), 0, 0, 0)
@@ -302,10 +311,7 @@ func main() {
 		'X': eval("window.onPill && window.onPill('mess')"),
 		'S': eval("window.onPill && window.onPill('last')"),
 	})
-	if keys['R'] {
-		app.hotkey = "Ctrl+Alt+R"
-	}
-	app.hotkeys = map[string]bool{"mess": keys['X'], "last": keys['S']}
+	app.hotkeys = map[string]string{"stop": keys['R'], "mess": keys['X'], "last": keys['S']}
 
 	// Closing during a recording first stops and saves it.
 	webview2.OnClose = func() bool {

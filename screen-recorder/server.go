@@ -21,7 +21,7 @@ import (
 	"time"
 )
 
-var AppVersion = "1.7.0" // set at build time with -X main.AppVersion=…
+var AppVersion = "1.7.1" // set at build time with -X main.AppVersion=…
 const AppName = "Screen Recorder"
 
 // Fixed port so a second copy can find the first one and bring it to the front.
@@ -88,13 +88,12 @@ type App struct {
 	port       int
 	recs       map[string]*recording
 	plat       Platform
-	hotkey     string    // "" when the hotkey could not be registered
 	busy       bool      // a recording is in progress (reported by the page)
 	native     NativeRec // the recording in progress with the windows engine
 	nativeFile *recording
 	cam        *camOverlay
-	hotkeys    map[string]bool // which shortcuts could be registered
-	replayMu   sync.Mutex      // one start, stop or save of the last seconds at a time
+	hotkeys    map[string]string // the letter each shortcut got
+	replayMu   sync.Mutex        // one start, stop or save of the last seconds at a time
 	replay     NativeRec
 	replayKey  string
 	replayErr  string
@@ -310,7 +309,6 @@ func (a *App) stateLocked() map[string]any {
 		"folder":        f,
 		"defaultFolder": a.defaultFolder(),
 		"folderExists":  exists,
-		"hotkey":        a.hotkey,
 		"monitors":      a.plat.Monitors(),
 		"native":        a.plat.Native() != nil,
 		"hotkeys":       a.hotkeys,
@@ -921,7 +919,7 @@ func (a *App) closeAll() {
 
 func newApp(dataDir string, plat Platform) *App {
 	_ = os.MkdirAll(dataDir, 0o755)
-	a := &App{dataDir: dataDir, token: newToken(), recs: map[string]*recording{}, plat: plat, cam: &camOverlay{}, hotkeys: map[string]bool{}}
+	a := &App{dataDir: dataDir, token: newToken(), recs: map[string]*recording{}, plat: plat, cam: &camOverlay{}, hotkeys: map[string]string{}}
 	a.clearReplayFiles()
 	a.loadSettings()
 	return a

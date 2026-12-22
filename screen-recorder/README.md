@@ -1,5 +1,9 @@
 # Screen Recorder
 
+**1.7.1:** single windows through Windows.Graphics.Capture (`capture_wgc_windows.go`; PrintWindow is the
+fallback), honest skipped-picture count (`upTo` in `videoLoop`), warning from the last 10 s only, "minimized" note,
+spare shortcut letters (`otherKeys`).
+
 **1.7.0:** Trim (`trim.go`, the `#trim` dialog in `web/index.html`): keep a piece or cut one out of a finished
 recording, without re-encoding, into a new file. `joinMP4` handles files with several codec settings and several
 sound tracks. The updater also looks in `Desktop\Claude Creations\Claude coding projects\Screen Recorder`.

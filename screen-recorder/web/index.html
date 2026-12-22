@@ -243,10 +243,10 @@
       <div class="row-btns">
         <button class="btn" id="force" hidden></button>
         <button class="btn" id="pause" hidden>❚❚ Pause</button>
-        <button class="btn" id="mess" hidden title="Throws away the last thing you said (Ctrl+Alt+X)">↶ I messed up</button>
+        <button class="btn" id="mess" hidden title="Throws away the last thing you said">↶ I messed up</button>
         <button class="btn" id="stop" hidden>■ Stop and save</button>
       </div>
-      <div class="lastrow" id="lastRow" hidden><button class="btn" id="saveLast" title="Ctrl+Alt+S">⏺ Save the last 30 seconds</button></div>
+      <div class="lastrow" id="lastRow" hidden><button class="btn" id="saveLast">⏺ Save the last 30 seconds</button></div>
       <div class="hint" id="hint"></div>
       <div class="saved" id="saved">
         <div class="t">✓ Saved</div>
@@ -425,6 +425,12 @@
 <script>
 "use strict";
 const WHATS_NEW = [
+  { v: "1.7.1", items: [
+    "Recording one window at 4K is smooth now: its picture comes straight from the graphics card. Before, the window had to draw itself again for every picture, which only managed about 20 a second.",
+    "The \"PC is struggling, try 30 fps\" note was wrong. It counted the moments before you talk as skipped, never went away, and suggested 30 fps even at 30 fps.",
+    "If the window you're recording is minimized, the app says so. Its picture stands still until you bring it back.",
+    "If another program has Ctrl+Alt+R, X or S, the app takes another letter and shows it under the record button.",
+  ]},
   { v: "1.7.0", items: [
     "Trim: open Recordings and press Trim. Keep only the good piece, or cut a bad piece out. It takes a moment, loses no quality, and saves a new file; your original stays.",
     "Updates are also found in Claude Creations → Claude coding projects → Screen Recorder on your Desktop.",
@@ -583,10 +589,10 @@ function renderState() {
   if (mode === "idle" && !$("saved").classList.contains("show") && !/error|Couldn't|stopped/i.test($("status").textContent))
     setStatus(nat ? "Press the red button to record." : "Press the red button, then pick a screen or window.");
   const K = (k) => "<kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>" + k + "</kbd>";
-  const more = (nat && S.hotkeys && S.hotkeys.mess ? "<br>" + K("X") + " throws away the last thing you said." : "") +
-    (nat && st.replay && S.hotkeys && S.hotkeys.last ? "<br>" + K("S") + " saves the last 30 seconds." : "");
-  $("hint").innerHTML = (S.hotkey ? "<kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>R</kbd> stops and saves from anywhere."
-    : "Another program is using Ctrl+Alt+R, so stop from the taskbar window.") + more;
+  const more = (nat && S.hotkeys && S.hotkeys.mess ? "<br>" + K(S.hotkeys.mess) + " throws away the last thing you said." : "") +
+    (nat && st.replay && S.hotkeys && S.hotkeys.last ? "<br>" + K(S.hotkeys.last) + " saves the last 30 seconds." : "");
+  $("hint").innerHTML = (S.hotkeys && S.hotkeys.stop ? K(S.hotkeys.stop) + " stops and saves from anywhere."
+    : "Other programs are using the stop shortcut, so stop from the floating control.") + more;
   renderRecent();
 }
 
@@ -803,9 +809,9 @@ function tick() {
     else if (mode === "recording") setStatus("Recording" + extra + (warn ? " · " + warn : ""), warn ? "warn" : "");
     const flash = flashText && Date.now() < flashUntil ? flashText : "";
     const title = flash + (mode === "paused" ? "❚❚ Paused " : wait ? (R.st.fast ? "» Fast " : "○ Waiting ") : "● Recording ") + fmtTime(sec) + " – Screen Recorder";
-    if (title !== lastTitle) {
-      lastTitle = title;
-      api("status", { busy: true, title, clock: flash || fmtTime(sec), paused: mode === "paused", waiting: wait }).catch(() => {});
+    if (title + (R.st && R.st.frozen) !== lastTitle) {
+      lastTitle = title + (R.st && R.st.frozen);
+      api("status", { busy: true, title, clock: flash || (R.native && R.st && R.st.frozen ? "Minimized" : fmtTime(sec)), paused: mode === "paused", waiting: wait }).catch(() => {});
     }
   }
 }
@@ -1212,6 +1218,11 @@ async function pollNative() {
     $("mSys").style.width = Math.min(100, (st.sysLevel || 0) * 250) + "%";
     $("mMic").style.width = Math.min(100, (st.micLevel || 0) * 250) + "%";
     if (st.bytes) cur.bytes = st.bytes;
+    // Only the last 10 seconds count, so the note goes away once it's smooth again.
+    const now = Date.now(), h = cur.hist = (cur.hist || []).filter((x) => now - x.t < 10000);
+    h.push({ t: now, f: st.frames, d: st.dropped });
+    const df = st.frames - h[0].f, dd = st.dropped - h[0].d;
+    cur.slow = df + dd > 90 && dd > (df + dd) / 5;
     if (st.err && mode === "recording") stop();
     else if (!st.running && mode === "recording") stop();
   } catch {}
@@ -1228,7 +1239,12 @@ function nativeWarn() {
   if (!w.length && st.seconds > 10) {
     if (R.mic && !st.micOK) w.push("no sound from the microphone yet");
   }
-  if (!w.length && st.dropped > st.frames / 4 && st.frames > 60) w.push("the PC is struggling: try 30 fps");
+  if (st.frozen) w.push("the window is minimized, so its picture stands still");
+  if (!w.length && R.slow) {
+    w.push(st.capture === "window" ? "not every picture is making it in: this window is slow to capture, the whole screen is smoother" :
+      S.settings.fps > 30 ? "not every picture is making it in: 30 fps would be smoother" :
+      "not every picture is making it in: a smaller Video size (Settings) would be smoother");
+  }
   return w.join(" · ");
 }
 

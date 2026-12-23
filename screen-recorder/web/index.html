@@ -183,6 +183,12 @@
   dialog li { margin: 4px 0; }
   dialog .end { text-align: right; margin-top: 16px; }
   #trim { max-width: 860px; }
+  .rec-item { flex-wrap: wrap; }
+  .rec-item .info { flex: 1 0 100%; }
+  .chrow { display: grid; grid-template-columns: 62px 1fr auto; gap: 8px; align-items: center; margin: 6px 0; font-variant-numeric: tabular-nums; }
+  .chrow input, .nmedit { width: 100%; font: inherit; color: inherit; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 6px 9px; }
+  #chapList { max-height: 50vh; overflow: auto; margin-top: 10px; }
+  .tbar .mk { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: #ffc65c; pointer-events: none; }
   #trim h3 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   #trimVid { width: 100%; max-height: 52vh; background: #0b0d11; border-radius: 8px; display: block; margin: 10px 0 14px; }
   .tbar { position: relative; height: 40px; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; touch-action: none; cursor: pointer; }
@@ -244,9 +250,11 @@
         <button class="btn" id="force" hidden></button>
         <button class="btn" id="pause" hidden>❚❚ Pause</button>
         <button class="btn" id="mess" hidden title="Throws away the last thing you said">↶ I messed up</button>
+        <button class="btn" id="mark" hidden title="Marks this moment as a chapter for YouTube">⚑ Mark</button>
         <button class="btn" id="stop" hidden>■ Stop and save</button>
       </div>
       <div class="lastrow" id="lastRow" hidden><button class="btn" id="saveLast">⏺ Save the last 30 seconds</button></div>
+      <div class="hint" id="room" hidden></div>
       <div class="hint" id="hint"></div>
       <div class="saved" id="saved">
         <div class="t">✓ Saved</div>
@@ -403,6 +411,14 @@
   <div class="end"><button class="btn" id="newsCheck">Check for update</button> <button class="btn primary" id="newsClose">OK</button></div>
 </dialog>
 
+<dialog id="chap">
+  <h3>Chapters</h3>
+  <div id="chapList"></div>
+  <div class="note" id="chapMsg" hidden></div>
+  <div class="hint">Name each part, copy, and paste it into the video's description on YouTube. YouTube wants at least three chapters of 10 seconds or more, starting at 0:00.</div>
+  <div class="end"><button class="btn" id="chapClose">Close</button> <button class="btn primary" id="chapCopy">Copy for YouTube</button></div>
+</dialog>
+
 <dialog id="trim">
   <h3 id="trimName"></h3>
   <video id="trimVid" controls preload="metadata"></video>
@@ -412,6 +428,7 @@
     <button class="h" id="tB" role="slider" aria-label="End of the piece"></button>
   </div>
   <div class="tline">
+    <button class="btn small" id="tPic" title="Saves what you see in the video as a picture, for a thumbnail">📷 Save picture</button>
     <button class="btn small" id="tSetA" title="Start the piece where the video is now">Start here</button>
     <button class="btn small" id="tSetB" title="End the piece where the video is now">End here</button>
     <button class="btn small" id="tPlay">▶ Play the piece</button>
@@ -425,6 +442,13 @@
 <script>
 "use strict";
 const WHATS_NEW = [
+  { v: "1.8.0", items: [
+    "Computer sound comes back by itself when your speakers or headphones change during a recording. Before, it was silent from then on. The microphone does the same.",
+    "Chapters: press ⚑ Mark (Ctrl+Alt+M) while recording. Afterwards, name them in Recordings and copy them for YouTube. They stay right after cuts and trims.",
+    "Low disk space: the app says how much fits, and saves the video before the disk fills up instead of losing it.",
+    "Save picture: in Trim, save what you see as a picture for a thumbnail.",
+    "Rename a recording with ✎ in the Recordings list.",
+  ]},
   { v: "1.7.1", items: [
     "Recording one window at 4K is smooth now: its picture comes straight from the graphics card. Before, the window had to draw itself again for every picture, which only managed about 20 a second.",
     "The \"PC is struggling, try 30 fps\" note was wrong. It counted the moments before you talk as skipped, never went away, and suggested 30 fps even at 30 fps.",
@@ -590,6 +614,7 @@ function renderState() {
     setStatus(nat ? "Press the red button to record." : "Press the red button, then pick a screen or window.");
   const K = (k) => "<kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>" + k + "</kbd>";
   const more = (nat && S.hotkeys && S.hotkeys.mess ? "<br>" + K(S.hotkeys.mess) + " throws away the last thing you said." : "") +
+    (nat && S.hotkeys && S.hotkeys.mark ? "<br>" + K(S.hotkeys.mark) + " marks a chapter." : "") +
     (nat && st.replay && S.hotkeys && S.hotkeys.last ? "<br>" + K(S.hotkeys.last) + " saves the last 30 seconds." : "");
   $("hint").innerHTML = (S.hotkeys && S.hotkeys.stop ? K(S.hotkeys.stop) + " stops and saves from anywhere."
     : "Other programs are using the stop shortcut, so stop from the floating control.") + more;
@@ -607,6 +632,8 @@ function renderRecent() {
     row.innerHTML = '<div class="info"><div class="nm"></div><div class="meta"></div></div>' +
       '<button class="btn small" data-a="file">▶ Play</button>' +
       (/\.mp4$/i.test(it.name) ? '<button class="btn small" data-a="trim">✂ Trim</button>' : '') +
+      (it.marks && it.marks.length ? '<button class="btn small" data-a="chap" title="Chapters for YouTube">⚑ ' + it.marks.length + '</button>' : '') +
+      '<button class="icon-btn" data-a="rename" title="Rename">✎</button>' +
       '<button class="icon-btn" data-a="reveal" title="Show in folder">📂</button>' +
       '<button class="icon-btn" data-a="forget" title="Remove from this list (the file stays)">✕</button>';
     row.querySelector(".nm").textContent = it.name;
@@ -617,6 +644,8 @@ function renderRecent() {
       if (!a) return;
       try {
         if (a === "trim") await openTrim(it);
+        else if (a === "chap") openChapters(it);
+        else if (a === "rename") renameRow(row, it);
         else if (a === "forget") { S = await api("forget", { path: it.path }); renderState(); }
         else await api("open", { what: a, path: it.path });
       } catch (err) { setStatus(err.message, "err"); }
@@ -624,6 +653,62 @@ function renderRecent() {
     box.appendChild(row);
   }
 }
+
+function renameRow(row, it) {
+  const nm = row.querySelector(".nm"), ext = (it.name.match(/\.[^.]+$/) || [""])[0];
+  if (nm.querySelector("input")) return;
+  const inp = document.createElement("input");
+  inp.className = "nmedit"; inp.value = it.name.slice(0, it.name.length - ext.length); inp.setAttribute("aria-label", "New name");
+  nm.textContent = ""; nm.appendChild(inp); inp.focus(); inp.select();
+  let done = false;
+  const end = async (save) => {
+    if (done) return;
+    done = true;
+    try { if (save && inp.value.trim() && inp.value !== it.name) S = await api("rename", { path: it.path, name: inp.value }); }
+    catch (e) { setStatus(e.message, "err"); renderRecent(); row = null; alertRow(it.path, e.message); return; }
+    renderState();
+  };
+  inp.onkeydown = (e) => { if (e.key === "Enter") end(true); else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); end(false); } };
+  inp.onblur = () => end(true);
+}
+function alertRow(path, msg) {
+  for (const n of document.querySelectorAll("#recent .nm")) if (n.title === path) n.parentNode.querySelector(".meta").textContent = msg;
+}
+
+// ---------- chapters ----------
+let CH = null;
+function openChapters(it) {
+  CH = { it, marks: (it.marks || []).map((m) => ({ ...m })).sort((a, b) => a.at - b.at) };
+  if (!CH.marks.length || CH.marks[0].at >= 1) CH.marks.unshift({ at: 0, name: "Intro" });
+  renderChapters();
+  $("chap").showModal();
+}
+function renderChapters() {
+  const box = $("chapList"); box.textContent = "";
+  CH.marks.forEach((m, i) => {
+    const row = document.createElement("div"); row.className = "chrow";
+    const t = document.createElement("span"), inp = document.createElement("input"), x = document.createElement("button");
+    t.textContent = fmtTime(m.at); inp.value = m.name; inp.placeholder = "Part " + (i + 1); inp.setAttribute("aria-label", "Name of the chapter at " + fmtTime(m.at));
+    inp.oninput = () => { m.name = inp.value; };
+    x.className = "icon-btn"; x.textContent = "✕"; x.title = "Remove this mark"; x.hidden = i === 0;
+    x.onclick = () => { CH.marks.splice(i, 1); renderChapters(); };
+    row.append(t, inp, x); box.appendChild(row);
+  });
+  const end = CH.it.seconds, short = CH.marks.some((m, i) => (i + 1 < CH.marks.length ? CH.marks[i + 1].at : end) - m.at < 10);
+  const why = CH.marks.length < 3 ? "YouTube shows chapters only when there are at least three." : short ? "One of these is shorter than 10 seconds, so YouTube won't show the chapters." : "";
+  $("chapMsg").hidden = !why; $("chapMsg").textContent = why;
+}
+const chapText = () => CH.marks.map((m, i) => fmtTime(m.at) + " " + (m.name.trim() || "Part " + (i + 1))).join("\n");
+$("chapCopy").onclick = async () => {
+  try { await navigator.clipboard.writeText(chapText()); $("chapCopy").textContent = "Copied"; }
+  catch { $("chapCopy").textContent = "Couldn't copy"; }
+  setTimeout(() => { $("chapCopy").textContent = "Copy for YouTube"; }, 1500);
+};
+$("chapClose").onclick = () => $("chap").close();
+$("chap").addEventListener("close", async () => {
+  const c = CH; CH = null;
+  if (c) try { S = await api("marks", { path: c.it.path, marks: c.marks }); renderState(); } catch {}
+});
 
 // ---------- trimming ----------
 let T = null; // { it, seconds, keys, a, b, until }
@@ -660,7 +745,12 @@ function renderTrim() {
   $("tCut").disabled = $("tKeep").disabled = !on || all;
   $("tbar").hidden = !on;
   $("tTxt").textContent = "";
+  $("tPic").disabled = !on;
+  for (const m of document.querySelectorAll("#tbar .mk")) m.remove();
   if (!on) return;
+  for (const m of T.it.marks || []) {
+    const e = document.createElement("div"); e.className = "mk"; e.style.left = m.at / T.seconds * 100 + "%"; $("tbar").appendChild(e);
+  }
   const pc = (x) => (x / T.seconds * 100) + "%";
   $("tA").style.left = $("tSel").style.left = pc(T.a);
   $("tB").style.left = pc(T.b);
@@ -694,6 +784,20 @@ function renderTrim() {
   });
   $("tSetA").onclick = () => setTrim("a", $("trimVid").currentTime);
   $("tSetB").onclick = () => setTrim("b", $("trimVid").currentTime);
+  $("tPic").onclick = async () => {
+    const v = $("trimVid"), c = document.createElement("canvas"), path = T.it.path;
+    if (!v.videoWidth) return;
+    c.width = v.videoWidth; c.height = v.videoHeight; c.getContext("2d").drawImage(v, 0, 0);
+    $("tPic").disabled = true;
+    try {
+      const b = await new Promise((ok) => c.toBlob(ok, "image/png"));
+      const res = await fetch("/api/picture?path=" + encodeURIComponent(path), { method: "POST", headers: { "X-Token": TOKEN }, body: b });
+      const j = await res.json();
+      if (!res.ok) throw new Error(j.error || "The picture couldn't be saved.");
+      trimMsg("Saved " + j.name + " next to the video.");
+    } catch (e) { trimMsg(e.message); }
+    $("tPic").disabled = !T;
+  };
   $("tPlay").onclick = () => { $("trimVid").currentTime = T.a; T.until = T.b; $("trimVid").play().catch(() => {}); };
   const go = async (keep) => {
     const t = T;
@@ -712,6 +816,19 @@ function renderTrim() {
   $("trim").addEventListener("close", () => { T = null; $("trimVid").removeAttribute("src"); $("trimVid").load(); }); // lets go of the file
 }
 
+// How much fits on the disk. Shown only when it matters.
+async function showRoom() {
+  if (!S || mode !== "idle") { $("room").hidden = true; return; }
+  try {
+    const { free } = await api("room"), min = Math.max(0, free / 1e6 - 500) / mbPerMinute(S.settings);
+    $("room").hidden = free < 0 || min > 300;
+    $("room").textContent = min < 1 ? "The disk is full (" + fmtSize(free) + " left), so nothing can be recorded." :
+      "The disk has " + fmtSize(free) + " left: room for about " + (min >= 90 ? Math.round(min / 60) + " hours." : Math.round(min) + (Math.round(min) === 1 ? " minute." : " minutes."));
+  } catch {}
+}
+setInterval(showRoom, 15000);
+setTimeout(showRoom, 1500);
+
 function isWaiting() { return !!(R && R.native && R.st && R.st.waiting && mode === "recording"); }
 function renderMode() {
   const big = $("big");
@@ -721,6 +838,7 @@ function renderMode() {
   $("talkRow").hidden = !isNative() || mode !== "idle";
   $("restRow").hidden = $("talkRow").hidden || !(S.settings.voiceOnly && S.settings.mic);
   $("mess").hidden = !(R && R.native && (mode === "recording" || mode === "paused"));
+  $("mark").hidden = $("mess").hidden;
   $("lastRow").hidden = !isNative() || !S.settings.replay || mode !== "idle";
   $("optsCam").disabled = $("optsPriv").disabled = $("optLast").disabled = mode !== "idle";
   $("force").hidden = !(R && R.native && R.st && R.st.voice && mode === "recording");
@@ -1223,6 +1341,7 @@ async function pollNative() {
     h.push({ t: now, f: st.frames, d: st.dropped });
     const df = st.frames - h[0].f, dd = st.dropped - h[0].d;
     cur.slow = df + dd > 90 && dd > (df + dd) / 5;
+    if (st.noRoom && (mode === "recording" || mode === "paused")) { cur.full = true; stop(); return; }
     if (st.err && mode === "recording") stop();
     else if (!st.running && mode === "recording") stop();
   } catch {}
@@ -1239,6 +1358,7 @@ function nativeWarn() {
   if (!w.length && st.seconds > 10) {
     if (R.mic && !st.micOK) w.push("no sound from the microphone yet");
   }
+  if (st.free >= 0 && st.free < 5 * 1024 ** 3) w.push("only " + fmtSize(st.free) + " left on the disk; it stops by itself before that runs out");
   if (st.frozen) w.push("the window is minimized, so its picture stands still");
   if (!w.length && R.slow) {
     w.push(st.capture === "window" ? "not every picture is making it in: this window is slow to capture, the whole screen is smoother" :
@@ -1258,11 +1378,12 @@ async function stopNative() {
     const item = res.item;
     $("time").textContent = fmtTime(item.seconds);
     setStatus("Saved · " + fmtSize(item.bytes) + (cur.st && cur.st.size ? " · " + cur.st.size : ""));
-    showSaved(item, res.warning || (cur.st && cur.st.voice && item.seconds < 0.5 ? "no talking was heard, so there is almost nothing in this video" : "") || (cur.st && (cur.st.sysNote || cur.st.micNote)) || "");
+    showSaved(item, (cur.full ? "The disk was nearly full, so it stopped and saved. Make some room before you record more." : "") || res.warning || (cur.st && cur.st.voice && item.seconds < 0.5 ? "no talking was heard, so there is almost nothing in this video" : "") || (cur.st && (cur.st.sysNote || cur.st.micNote)) || "");
   } catch (e) {
     setStatus("The recording stopped: " + e.message, "err");
   }
-    R = null; mode = "idle"; lastTitle = ""; flashText = ""; renderMode();
+    R = null; mode = "idle"; lastTitle = ""; flashText = ""; $("mark").textContent = "⚑ Mark"; renderMode();
+  showRoom();
   stopCam();
   await api("status", { busy: false, title: "Screen Recorder" }).catch(() => {});
   if (cur.hidden && S.settings.showAfterStop) api("window", { action: "restore" }).catch(() => {});
@@ -1291,6 +1412,13 @@ async function putBack() {
   await api("native/putback").catch(() => {});
   flashText = "put back"; flashUntil = Date.now() + 1500; tick();
 }
+async function markNow() {
+  if (!R || !R.native || (mode !== "recording" && mode !== "paused")) return;
+  try { const r = await api("native/mark"); flashText = "⚑ " + r.count; flashUntil = Date.now() + 1500; $("mark").textContent = "⚑ Mark " + (r.count + 1); }
+  catch (e) { setStatus(e.message, "warn"); }
+  tick();
+}
+$("mark").onclick = markNow;
 $("mess").onclick = () => ($("mess").dataset.back ? putBack() : messUp());
 
 // ---------- the last 30 seconds ----------
@@ -1565,6 +1693,7 @@ window.onPill = (what) => { // buttons on the small floating control
   else if (what === "pause") togglePause();
   else if (what === "mess") messUp();
   else if (what === "last") saveLast();
+  else if (what === "mark") markNow();
 };
 window.onHotkey = () => {
   if (mode === "recording" || mode === "paused") stop();

@@ -15,6 +15,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"sort"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -95,6 +96,8 @@ type cut struct {
 }
 
 type rec struct {
+	marks    []int64 // chapter marks, as frames (pmu)
+	gone     []span  // what was cut out of the finished video
 	be       backend
 	opts     NativeOpts
 	clock    *pauseClock
@@ -738,6 +741,59 @@ func (r *rec) MessUp() (float64, error) {
 	return float64(gone) / float64(fps), nil
 }
 
+// Mark remembers this moment as a chapter.
+func (r *rec) Mark() (float64, error) {
+	if r.stopped.Load() || r.opts.Replay > 0 {
+		return 0, errors.New("not recording")
+	}
+	r.pmu.Lock()
+	defer r.pmu.Unlock()
+	at := r.shown + 1
+	if n := len(r.marks); n > 0 && at-r.marks[n-1] < int64(r.opts.FPS) {
+		return float64(n), nil // a double press
+	}
+	r.marks = append(r.marks, at)
+	return float64(len(r.marks)), nil
+}
+
+func (r *rec) Marks() []float64 {
+	r.pmu.Lock()
+	defer r.pmu.Unlock()
+	return marksAfter(r.marks, r.gone, r.opts.FPS)
+}
+
+// marksAfter moves marks to where they are once the cuts are out; marks inside a cut go too.
+func marksAfter(marks []int64, cuts []span, fps int) []float64 {
+	var out []float64
+	for _, m := range marks {
+		off, in := int64(0), false
+		for _, c := range mergeSpans(cuts) {
+			in = in || m >= c.from && m < c.to
+			if c.to <= m {
+				off += c.to - c.from
+			}
+		}
+		if !in {
+			out = append(out, float64(m-off)/float64(fps))
+		}
+	}
+	return out
+}
+
+func mergeSpans(in []span) []span {
+	s := append([]span(nil), in...)
+	sort.Slice(s, func(i, j int) bool { return s[i].from < s[j].from })
+	var out []span
+	for _, c := range s {
+		if n := len(out); n > 0 && c.from <= out[n-1].to {
+			out[n-1].to = max(out[n-1].to, c.to)
+		} else {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
 // PutBack undoes the last MessUp.
 func (r *rec) PutBack() error {
 	r.pmu.Lock()
@@ -969,6 +1025,7 @@ func (r *rec) finishFile() error {
 		}
 		cuts = append(cuts, span{c.from, to})
 	}
+	r.gone = cuts
 	var sides []joinSide
 	for i, s := range r.sides {
 		if s.err == nil {
@@ -1007,7 +1064,7 @@ func (r *rec) finishFile() error {
 func (r *rec) Status() NativeStatus {
 	r.pmu.Lock()
 	cuts := append([]cut(nil), r.cuts...)
-	shown := r.shown + 1
+	shown, marks := r.shown+1, len(r.marks)
 	var bytes int64
 	for _, p := range r.parts {
 		if fi, err := os.Stat(p.path); err == nil {
@@ -1017,7 +1074,7 @@ func (r *rec) Status() NativeStatus {
 	r.pmu.Unlock()
 	st := NativeStatus{Running: !r.stopped.Load(), Frames: r.frames.Load(), Dropped: r.dropped.Load(),
 		Size: fmt.Sprintf("%d×%d", r.ow, r.oh), Encoder: r.encoder, SysNote: r.sysNote, MicNote: r.micNote,
-		Bitrate: r.bitrate, Bytes: bytes, Cuts: len(cuts), Replay: r.opts.Replay}
+		Bitrate: r.bitrate, Bytes: bytes, Cuts: len(cuts), Marks: marks, Replay: r.opts.Replay}
 	st.Capture, _ = r.capName.Load().(string)
 	st.Source, _ = r.source.Load().(string)
 	st.Seconds = r.clock.Active().Seconds() - float64(cutIn(cuts, 0, shown))/float64(r.opts.FPS)

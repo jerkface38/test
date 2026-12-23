@@ -201,7 +201,7 @@ type winMsg struct {
 }
 
 // otherKeys are tried in turn when another program already has a shortcut.
-var otherKeys = map[rune]string{'R': "EQ", 'X': "ZU", 'S': "LK"}
+var otherKeys = map[rune]string{'R': "EQ", 'X': "ZU", 'S': "LK", 'M': "NB"}
 
 // startHotkeys registers Ctrl+Alt+<letter> shortcuts on their own thread and says which letter
 // each one got (none if they were all taken).
@@ -310,8 +310,9 @@ func main() {
 		'R': eval("window.onHotkey && window.onHotkey()"),
 		'X': eval("window.onPill && window.onPill('mess')"),
 		'S': eval("window.onPill && window.onPill('last')"),
+		'M': eval("window.onPill && window.onPill('mark')"),
 	})
-	app.hotkeys = map[string]string{"stop": keys['R'], "mess": keys['X'], "last": keys['S']}
+	app.hotkeys = map[string]string{"stop": keys['R'], "mess": keys['X'], "last": keys['S'], "mark": keys['M']}
 
 	// Closing during a recording first stops and saves it.
 	webview2.OnClose = func() bool {
@@ -337,4 +338,16 @@ func main() {
 	w.Run()
 	app.closeAll()
 	log.Printf("closed")
+}
+
+func (p *winPlatform) DiskFree(dir string) int64 {
+	d, err := windows.UTF16PtrFromString(dir)
+	if err != nil {
+		return -1
+	}
+	var free uint64
+	if windows.GetDiskFreeSpaceEx(d, &free, nil, nil) != nil {
+		return -1
+	}
+	return int64(free)
 }

@@ -152,27 +152,33 @@ func trimName(dir, name string) (*recording, error) {
 	return nil, errors.New("too many trimmed copies of this one already")
 }
 
+// trimFile returns the new file, its length and the frames that were left out (with the frame rate).
 func trimFile(path string, from, to float64, keep bool) (*recording, float64, error) {
+	out, sec, _, _, err := trimCut(path, from, to, keep)
+	return out, sec, err
+}
+
+func trimCut(path string, from, to float64, keep bool) (*recording, float64, []span, int, error) {
 	t, err := readTrimInfo(path)
 	if err != nil {
-		return nil, 0, err
+		return nil, 0, nil, 0, err
 	}
 	cuts, err := t.cuts(from, to, keep)
 	if err != nil {
-		return nil, 0, err
+		return nil, 0, nil, 0, err
 	}
 	out, err := trimName(filepath.Dir(path), filepath.Base(path))
 	if err != nil {
-		return nil, 0, err
+		return nil, 0, nil, 0, err
 	}
 	out.f.Close()
 	sec, err := joinMP4(out.path, []joinPart{{path: path, frames: t.frames}}, t.sounds, t.fps, cuts)
 	if err != nil {
 		os.Remove(out.path)
-		return nil, 0, err
+		return nil, 0, nil, 0, err
 	}
 	log.Printf("trimmed %s: %.2f s to %.2f s (keep %v), %.2f s left", filepath.Base(path), from, to, keep, sec)
-	return out, sec, nil
+	return out, sec, cuts, t.fps, nil
 }
 
 func (a *App) trimRoutes(api func(string, func(http.ResponseWriter, *http.Request))) {
@@ -237,12 +243,25 @@ func (a *App) trimRoutes(api func(string, func(http.ResponseWriter, *http.Reques
 			fail(w, 409, "Stop recording first.")
 			return
 		}
-		file, sec, err := trimFile(q.Path, q.From, q.To, q.Keep)
+		file, sec, cuts, fps, err := trimCut(q.Path, q.From, q.To, q.Keep)
 		if err != nil {
 			fail(w, 409, err.Error())
 			return
 		}
-		it := a.addRecent(file, sec)
+		var marks []Mark
+		a.mu.Lock()
+		for _, it := range a.settings.Recent {
+			if it.Path != q.Path {
+				continue
+			}
+			for _, m := range it.Marks {
+				if at := marksAfter([]int64{int64(m.At * float64(fps))}, cuts, fps); len(at) == 1 {
+					marks = append(marks, Mark{at[0], m.Name})
+				}
+			}
+		}
+		a.mu.Unlock()
+		it := a.addRecent(file, sec, marks...)
 		a.mu.Lock()
 		defer a.mu.Unlock()
 		writeJSON(w, map[string]any{"item": it, "state": a.stateLocked()})

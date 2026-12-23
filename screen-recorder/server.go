@@ -21,7 +21,7 @@ import (
 	"time"
 )
 
-var AppVersion = "1.7.1" // set at build time with -X main.AppVersion=…
+var AppVersion = "1.8.0" // set at build time with -X main.AppVersion=…
 const AppName = "Screen Recorder"
 
 // Fixed port so a second copy can find the first one and bring it to the front.
@@ -38,6 +38,13 @@ type RecentItem struct {
 	Seconds float64 `json:"seconds"`
 	Bytes   int64   `json:"bytes"`
 	When    string  `json:"when"`
+	Marks   []Mark  `json:"marks,omitempty"`
+}
+
+// Mark is a chapter: where it starts in the video, and its name.
+type Mark struct {
+	At   float64 `json:"at"`
+	Name string  `json:"name"`
 }
 
 type Settings struct {
@@ -120,6 +127,7 @@ type Platform interface {
 	Quit()
 	Native() NativeEngine                            // records by itself; nil if this build can't
 	Monitors() int                                   // how many screens there are
+	DiskFree(dir string) int64                       // bytes left, -1 = unknown
 	SearchDirs() []string                            // where to look for a newer version
 	Pill(on bool, text string, paused, waiting bool) // the small floating control that isn't recorded
 }
@@ -440,6 +448,7 @@ func (a *App) handler() http.Handler {
 
 	a.extraRoutes(api)
 	a.trimRoutes(api)
+	a.listRoutes(api)
 
 	api("sources", func(w http.ResponseWriter, r *http.Request) {
 		eng := a.plat.Native()
@@ -566,7 +575,7 @@ func (a *App) handler() http.Handler {
 		a.settings.Source = req.Source
 		_ = a.saveSettings()
 		a.mu.Unlock()
-		writeJSON(w, rec.Status())
+		writeJSON(w, a.nativeStatus(rec))
 	})
 
 	api("native/status", func(w http.ResponseWriter, r *http.Request) {
@@ -577,7 +586,7 @@ func (a *App) handler() http.Handler {
 			writeJSON(w, NativeStatus{})
 			return
 		}
-		writeJSON(w, rec.Status())
+		writeJSON(w, a.nativeStatus(rec))
 	})
 
 	api("native/pause", func(w http.ResponseWriter, r *http.Request) {
@@ -896,7 +905,11 @@ func (a *App) stopNative() (item *RecentItem, stopErr, err error) {
 	if s, e := mp4Length(file.path); e == nil {
 		seconds = s
 	}
-	return a.addRecent(file, seconds), stopErr, nil
+	var marks []Mark
+	for _, m := range rec.Marks() {
+		marks = append(marks, Mark{At: min(m, seconds)})
+	}
+	return a.addRecent(file, seconds, marks...), stopErr, nil
 }
 
 // closeAll closes any open files (the app is exiting); what was written stays on disk.
@@ -923,4 +936,18 @@ func newApp(dataDir string, plat Platform) *App {
 	a.clearReplayFiles()
 	a.loadSettings()
 	return a
+}
+
+// nativeStatus is a recording's state plus how much room the disk has.
+func (a *App) nativeStatus(rec NativeRec) NativeStatus {
+	st := rec.Status()
+	a.mu.Lock()
+	dir, tracks := a.folder(), a.settings.Tracks
+	a.mu.Unlock()
+	st.Free = a.plat.DiskFree(existingDir(dir))
+	if tracks { // these are always joined at the end, which needs a second copy
+		st.Cuts = max(st.Cuts, 1)
+	}
+	st.NoRoom = noRoom(st.Free, st)
+	return st
 }

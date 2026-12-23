@@ -73,7 +73,10 @@ type NativeStatus struct {
 	Forced   bool    `json:"forced"`  // … but "Record anyway" is on
 	Cuts     int     `json:"cuts"`    // takes thrown away
 	Replay   int     `json:"replay"`
-	Fast     int     `json:"fast"`   // fast-forwarding at this speed now (0 = not)
+	Fast     int     `json:"fast"` // fast-forwarding at this speed now (0 = not)
+	Marks    int     `json:"marks"`
+	Free     int64   `json:"free"`   // room on the disk, -1 = unknown
+	NoRoom   bool    `json:"noRoom"` // stop now, or the video can't be finished
 	Frozen   bool    `json:"frozen"` // the recorded window is minimized
 	Err      string  `json:"err,omitempty"`
 }
@@ -90,6 +93,8 @@ type NativeRec interface {
 	Force(on bool)            // with VoiceOnly: record even when nobody talks
 	MessUp() (float64, error) // throw away the last take; how many seconds
 	PutBack() error
+	Mark() (float64, error) // a chapter mark here; how many there are
+	Marks() []float64       // after Stop: where they are in the finished video, in seconds
 	SaveLast(out string) (float64, error)
 	Switch(source string) error // record something else from now on, same video size
 	Stop() error                // finishes the file
@@ -207,6 +212,14 @@ type audioIn struct {
 	taken    int64     // frames given to the mixer so far
 	lastPush time.Time
 	now      func() time.Time
+}
+
+// setFormat changes to another device's format; what was captured so far stays.
+func (a *audioIn) setFormat(b *audioIn) {
+	a.mu.Lock()
+	a.rate, a.channels, a.bits, a.float = b.rate, b.channels, b.bits, b.float
+	a.pos, a.havePrev, a.prev = 0, false, [2]float32{}
+	a.mu.Unlock()
 }
 
 // SetGain sets a boost in decibels (0 = none).

@@ -720,6 +720,10 @@ type wasapiIn struct {
 	stop   chan struct{}
 	done   chan struct{}
 	note   atomic.Value // string
+
+	mic       bool
+	want, dev string // the device that was asked for ("" = Windows' default) and the open one
+	lastErr   string
 }
 
 // openAudio starts capturing from a device. loopback=true records what plays on it.
@@ -777,7 +781,8 @@ func openAudio(dev uintptr, loopback bool, name string) (*wasapiIn, error) {
 	return a, nil
 }
 
-// run reads packets until stop.
+// run reads packets until stop. When the device goes away (headphones unplugged, a changed
+// default, a changed format) it opens the right one again and carries on into the same track.
 func (a *wasapiIn) run() {
 	a.stop, a.done = make(chan struct{}), make(chan struct{})
 	go func() {
@@ -785,39 +790,91 @@ func (a *wasapiIn) run() {
 		comInit()
 		t := time.NewTicker(5 * time.Millisecond)
 		defer t.Stop()
+		look := time.Now().Add(time.Second)
 		for {
 			select {
 			case <-a.stop:
 				return
 			case <-t.C:
 			}
-			for {
-				var n uint32
-				hr := comCall(a.cap, accGetNextPacketSize, uintptr(unsafe.Pointer(&n)))
-				if failed(hr) {
-					a.note.Store(fmt.Sprintf("%s stopped (0x%08X): unplugged or changed?", a.name, uint32(hr)))
-					log.Printf("%s: GetNextPacketSize 0x%08X; stopping this source", a.name, uint32(hr))
-					return
+			if a.cap != 0 {
+				if hr := a.read(); failed(hr) {
+					log.Printf("%s: the device went away (0x%08X); looking for it again", a.name, uint32(hr))
+					a.drop()
+					a.note.Store(a.name + " was unplugged or changed: looking for it again")
+					look = time.Now()
 				}
-				if n == 0 {
-					break
-				}
-				var data unsafe.Pointer
-				var frames, flags uint32
-				if failed(comCall(a.cap, accGetBuffer, uintptr(unsafe.Pointer(&data)), uintptr(unsafe.Pointer(&frames)), uintptr(unsafe.Pointer(&flags)), 0, 0)) {
-					break
-				}
-				if frames > 0 {
-					var b []byte
-					if data != nil {
-						b = unsafe.Slice((*byte)(data), int(frames)*a.block)
-					}
-					a.in.Push(b, int(frames), flags&2 != 0 || data == nil)
-				}
-				comCall(a.cap, accReleaseBuffer, uintptr(frames))
+			}
+			if time.Now().After(look) {
+				look = time.Now().Add(time.Second)
+				a.follow()
 			}
 		}
 	}()
+}
+
+// read passes on what has been captured since the last call.
+func (a *wasapiIn) read() uintptr {
+	for {
+		var n uint32
+		if hr := comCall(a.cap, accGetNextPacketSize, uintptr(unsafe.Pointer(&n))); failed(hr) || n == 0 {
+			return hr
+		}
+		var data unsafe.Pointer
+		var frames, flags uint32
+		if hr := comCall(a.cap, accGetBuffer, uintptr(unsafe.Pointer(&data)), uintptr(unsafe.Pointer(&frames)), uintptr(unsafe.Pointer(&flags)), 0, 0); failed(hr) {
+			return hr
+		}
+		if frames > 0 {
+			var b []byte
+			if data != nil {
+				b = unsafe.Slice((*byte)(data), int(frames)*a.block)
+			}
+			a.in.Push(b, int(frames), flags&2 != 0 || data == nil)
+		}
+		comCall(a.cap, accReleaseBuffer, uintptr(frames))
+	}
+}
+
+// follow opens the device again if it was lost, or moves to the one that should be recorded now.
+func (a *wasapiIn) follow() {
+	en, err := deviceEnumerator()
+	if err != nil {
+		return
+	}
+	defer comRelease(en)
+	dev := soundDevice(en, a.mic, a.want)
+	if dev == 0 {
+		return
+	}
+	defer comRelease(dev)
+	id := deviceID(dev)
+	if a.cap != 0 && (id == a.dev || id == "") {
+		return
+	}
+	n, err := openAudio(dev, !a.mic, a.name)
+	if err != nil {
+		if a.cap == 0 && err.Error() != a.lastErr {
+			a.lastErr = err.Error()
+			log.Printf("%s: not back yet: %v", a.name, err)
+		}
+		return
+	}
+	a.drop()
+	a.client, a.cap, a.block, a.dev, a.lastErr = n.client, n.cap, n.block, id, ""
+	a.in.setFormat(n.in)
+	a.note.Store("")
+	log.Printf("%s: now recording another device, or the same one again", a.name)
+}
+
+func (a *wasapiIn) drop() {
+	if a.cap == 0 {
+		return
+	}
+	comCall(a.client, acStop)
+	comRelease(a.cap)
+	comRelease(a.client)
+	a.cap, a.client = 0, 0
 }
 
 func (a *wasapiIn) close() {
@@ -825,9 +882,7 @@ func (a *wasapiIn) close() {
 		close(a.stop)
 		<-a.done
 	}
-	comCall(a.client, acStop)
-	comRelease(a.cap)
-	comRelease(a.client)
+	a.drop()
 }
 
 // ---------- the Sink Writer ----------
@@ -1107,33 +1162,45 @@ func capturerFor(id string) (capturer, string, error) {
 	return c, src.ID, nil
 }
 
-func (*winBackend) openSound(mic bool, id string) (*soundDev, string) {
-	what, none, flow := "computer sound", "no speakers or headphones found", uintptr(0) // eRender
+// soundDevice finds the device to record: the chosen one, or Windows' default.
+func soundDevice(en uintptr, mic bool, id string) (dev uintptr) {
+	flow := uintptr(0) // eRender
 	if mic {
-		what, none, flow = "microphone", "no microphone found", 1 // eCapture
+		flow = 1 // eCapture
+	}
+	if id != "" {
+		p, _ := windows.UTF16PtrFromString(id)
+		if !failed(comCall(en, enumGetDevice, uintptr(unsafe.Pointer(p)), uintptr(unsafe.Pointer(&dev)))) && dev != 0 {
+			return dev
+		}
+	}
+	dev = 0
+	if failed(comCall(en, enumGetDefaultEndpoint, flow, 0, uintptr(unsafe.Pointer(&dev)))) {
+		return 0
+	}
+	return dev
+}
+
+func (*winBackend) openSound(mic bool, id string) (*soundDev, string) {
+	what, none := "computer sound", "no speakers or headphones found"
+	if mic {
+		what, none = "microphone", "no microphone found"
 	}
 	en, err := deviceEnumerator()
 	if err != nil {
 		return nil, "no sound devices: " + err.Error()
 	}
 	defer comRelease(en)
-	var dev uintptr
-	if id != "" {
-		p, _ := windows.UTF16PtrFromString(id)
-		if failed(comCall(en, enumGetDevice, uintptr(unsafe.Pointer(p)), uintptr(unsafe.Pointer(&dev)))) {
-			dev = 0
-		}
-	}
+	dev := soundDevice(en, mic, id)
 	if dev == 0 {
-		if failed(comCall(en, enumGetDefaultEndpoint, flow, 0, uintptr(unsafe.Pointer(&dev)))) || dev == 0 {
-			return nil, none
-		}
+		return nil, none
 	}
 	defer comRelease(dev)
 	in, err := openAudio(dev, !mic, what)
 	if err != nil {
 		return nil, what + ": " + err.Error()
 	}
+	in.mic, in.want, in.dev = mic, id, deviceID(dev)
 	in.run()
 	return &soundDev{in: in.in, close: in.close, note: func() string { n, _ := in.note.Load().(string); return n }}, ""
 }

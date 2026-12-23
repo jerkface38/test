@@ -133,12 +133,12 @@ func (a *App) saveLast() (*RecentItem, error) {
 	return a.addRecent(file, sec), nil
 }
 
-func (a *App) addRecent(file *recording, seconds float64) *RecentItem {
+func (a *App) addRecent(file *recording, seconds float64, marks ...Mark) *RecentItem {
 	var size int64
 	if fi, err := os.Stat(file.path); err == nil {
 		size = fi.Size()
 	}
-	it := RecentItem{Path: file.path, Name: file.name, Seconds: seconds, Bytes: size, When: file.started.Format(time.RFC3339)}
+	it := RecentItem{Path: file.path, Name: file.name, Seconds: seconds, Bytes: size, When: file.started.Format(time.RFC3339), Marks: marks}
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.settings.Recent = append([]RecentItem{it}, a.settings.Recent...)
@@ -173,6 +173,16 @@ func (a *App) extraRoutes(api func(string, func(http.ResponseWriter, *http.Reque
 		}
 		return a.native
 	}
+	api("native/mark", func(w http.ResponseWriter, r *http.Request) {
+		if n := rec(w); n != nil {
+			c, err := n.Mark()
+			if err != nil {
+				fail(w, 409, err.Error())
+				return
+			}
+			writeJSON(w, map[string]any{"count": c})
+		}
+	})
 	api("native/messup", func(w http.ResponseWriter, r *http.Request) {
 		if n := rec(w); n != nil {
 			sec, err := n.MessUp()

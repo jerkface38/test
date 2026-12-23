@@ -43,6 +43,12 @@ func (p *testPlatform) Monitors() int {
 	}
 	return 1
 }
+func (p *testPlatform) DiskFree(string) int64 {
+	if n, err := strconv.ParseInt(os.Getenv("SCREENREC_FREE"), 10, 64); err == nil {
+		return n
+	}
+	return 500e9
+}
 func (p *testPlatform) SearchDirs() []string {
 	if d := os.Getenv("SCREENREC_SEARCH"); d != "" {
 		return filepath.SplitList(d)
@@ -66,7 +72,7 @@ func main() {
 	if os.Getenv("SCREENREC_TOKEN") != "" {
 		a.token = os.Getenv("SCREENREC_TOKEN")
 	}
-	a.hotkeys = map[string]string{"stop": "R", "mess": "X", "last": "S"}
+	a.hotkeys = map[string]string{"stop": "R", "mess": "X", "last": "S", "mark": "M"}
 
 	ln, port, ok := listen()
 	if !ok {

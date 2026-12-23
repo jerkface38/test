@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#000"><title>Phone camera</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}html,body{height:100%;margin:0;background:#000;color:#fff;font:16px/1.45 system-ui,sans-serif;overflow:hidden}
+#v{position:fixed;inset:0;width:100%;height:100%;object-fit:contain}#v.me{transform:scaleX(-1)}
+[hidden]{display:none!important}
+#top{position:fixed;top:0;left:0;right:0;padding:calc(12px + env(safe-area-inset-top)) 16px 12px;display:flex;gap:10px;align-items:center;background:linear-gradient(#000a,#0000)}
+#st{flex:1}#clock{font-variant-numeric:tabular-nums;font-weight:600}#clock.on::before{content:"";display:inline-block;width:10px;height:10px;border-radius:50%;background:#ff4757;margin-right:7px}
+#bar{position:fixed;left:0;right:0;bottom:0;padding:16px 16px calc(20px + env(safe-area-inset-bottom));display:flex;justify-content:space-evenly;align-items:center;background:linear-gradient(#0000,#000b)}
+#bar button,#bar select{font:inherit;color:#fff;background:#2229;border:1px solid #fff4;border-radius:12px;min-height:48px;padding:0 14px}
+#bar button.act{background:#fff;color:#000}
+#rec{width:76px;height:76px;border-radius:50%!important;border:4px solid #fff!important;background:none!important;padding:0!important;display:grid;place-items:center}
+#rec i{width:56px;height:56px;border-radius:50%;background:#ff4757;transition:.15s}#rec.on i{width:30px;height:30px;border-radius:6px}
+button:disabled,select:disabled{opacity:.4}
+#start{position:fixed;inset:0;display:grid;place-content:center;gap:16px;text-align:center;padding:28px;background:#0e1014}
+#start h1{font-size:22px;margin:0}#start p{margin:0;color:#b8bfcc;max-width:34ch}
+#start button{font:inherit;font-weight:600;border:0;border-radius:14px;background:#6ea8ff;color:#06101f;padding:16px 22px}
+#err{color:#ffb86c!important}
+@media(orientation:landscape){#bar{left:auto;top:0;flex-direction:column;background:linear-gradient(90deg,#0000,#000b)}}
+</style></head><body>
+<video id="v" autoplay muted playsinline></video>
+<div id="top" hidden><span id="st">Connecting…</span><span id="clock"></span></div>
+<div id="bar" hidden>
+  <button id="flip" aria-label="Switch camera">Flip</button>
+  <button id="light" hidden>Light</button>
+  <button id="rec" aria-label="Record"><i></i></button>
+  <button id="mic" class="act" aria-pressed="true">Mic on</button>
+  <select id="q" aria-label="Quality"><option value="720">720p</option><option value="1080" selected>1080p</option><option value="2160">4K</option></select>
+</div>
+<div id="start"><h1>Use this phone as a camera</h1><p>The picture goes straight to your PC over your Wi-Fi, not over the internet.</p>
+<button id="go">Turn on the camera</button><p id="err"></p></div>
+<script>
+"use strict";
+const $=(i)=>document.getElementById(i), base=location.pathname, store={get(k){try{return localStorage.getItem(k)}catch{return null}},set(k,v){try{localStorage.setItem(k,v)}catch{}}};
+let stream=null, face=store.get("face")||"environment", micOn=store.get("mic")!=="0", pc=null, rec=null, off=0, ok=false, lock=null, clockT=0;
+if(store.get("q"))$("q").value=store.get("q");
+const post=(p,b,o)=>fetch(base+p,{method:"POST",body:b,...o});
+const say=(m)=>post("say",JSON.stringify(m)).then((r)=>r.ok).catch(()=>false);
+const sleep=(ms)=>new Promise((r)=>setTimeout(r,ms));
+function status(){ $("st").textContent = rec&&rec.lost ? "Lost the PC. Still recording; it will catch up." : rec&&rec.q.length>3 ? "Sending, "+rec.q.length+" s behind" : ok ? (pc&&pc.connectionState==="connected"?"Connected to your PC":"Connecting…") : "Can't reach the PC. Is the app open there?"; }
+async function camera(){
+  const h=+$("q").value, w=Math.round(h*16/9);
+  if(stream)stream.getTracks().forEach((t)=>t.stop());
+  const audio={echoCancellation:false,noiseSuppression:false,autoGainControl:true};
+  const video={facingMode:face,width:{ideal:w},height:{ideal:h},frameRate:{ideal:30}};
+  try{stream=await navigator.mediaDevices.getUserMedia({video,audio})}
+  catch(e){ if(e.name==="NotAllowedError"&&!micless){micless=true;} stream=await navigator.mediaDevices.getUserMedia({video}); }
+  $("v").srcObject=stream;$("v").classList.toggle("me",face==="user");
+  mic();
+  const t=stream.getVideoTracks()[0], caps=t.getCapabilities?t.getCapabilities():{};
+  $("light").hidden=!caps.torch;$("light").classList.remove("act");
+  t.onended=()=>{ if(!rec) $("st").textContent="The camera stopped. Reload this page."; };
+  offer();
+}
+let micless=false;
+function mic(){ const a=stream.getAudioTracks()[0]; if(!a){$("mic").textContent="No mic";$("mic").disabled=true;$("mic").classList.remove("act");return} a.enabled=micOn; $("mic").disabled=false; $("mic").textContent=micOn?"Mic on":"Mic off"; $("mic").classList.toggle("act",micOn); $("mic").setAttribute("aria-pressed",micOn); }
+let offering=0;
+async function offer(){
+  if(!stream)return;
+  const me=++offering;
+  if(pc)pc.close();
+  const c=pc=new RTCPeerConnection();
+  const s=c.addTransceiver(stream.getVideoTracks()[0],{direction:"sendonly",streams:[stream]}).sender;
+  c.onconnectionstatechange=()=>{ status(); if(c===pc&&c.connectionState==="failed")setTimeout(()=>{if(c===pc)offer()},1500); };
+  await c.setLocalDescription(await c.createOffer());
+  await gathered(c);
+  if(me!==offering)return;
+  try{const p=s.getParameters();p.degradationPreference="maintain-framerate";if(p.encodings&&p.encodings[0]){p.encodings[0].maxBitrate=5e6;const h=Math.min(stream.getVideoTracks()[0].getSettings().height||1080,stream.getVideoTracks()[0].getSettings().width||1920);p.encodings[0].scaleResolutionDownBy=Math.max(1,h/720)}await s.setParameters(p)}catch{}
+  say({t:"offer",sdp:c.localDescription.sdp,n:me});
+}
+const gathered=(c)=>c.iceGatheringState==="complete"?null:Promise.race([sleep(1500),new Promise((r)=>{c.addEventListener("icegatheringstatechange",()=>{if(c.iceGatheringState==="complete")r()})})]);
+async function syncClock(){ // how far this phone's clock is from the PC's
+  let best=1e9;
+  for(let i=0;i<7;i++){ try{const a=Date.now(),r=await(await post("time")).json(),b=Date.now(); if(b-a<best){best=b-a;off=r.ms-(a+b)/2}}catch{} }
+}
+async function listen(){
+  let at=-1;
+  for(;;){
+    try{
+      const r=await fetch(base+"poll?after="+at); if(!r.ok)throw 0;
+      const j=await r.json(); if(!ok){ok=true;if(at>=0||j.seq>=0)syncClock();if(pc&&pc.connectionState!=="connected")offer()}
+      at=j.seq; for(const m of j.msgs)await handle(m.data).catch((e)=>say({t:"oops",m:String(e.message||e)}));
+    }catch{ ok=false; await sleep(1500) }
+    status();
+  }
+}
+async function handle(m){
+  if(m.t==="hi")offer();
+  else if(m.t==="answer"&&m.n===offering&&pc.signalingState==="have-local-offer")await pc.setRemoteDescription({type:"answer",sdp:m.sdp});
+  else if(m.t==="rec")record(m.id);
+  else if(m.t==="stop"&&rec&&(!m.id||m.id===rec.id))stop();
+}
+const kinds=["video/mp4;codecs=avc1.640028,mp4a.40.2","video/mp4;codecs=avc1.42E01E,mp4a.40.2","video/mp4;codecs=avc1.640028,opus","video/mp4","video/webm;codecs=h264,opus","video/webm;codecs=vp9,opus","video/webm"];
+function record(id){
+  if(rec||!stream){ say({t:"oops",m:rec?"the phone is still finishing the last one":"the phone's camera is off"}); return }
+  const h=+$("q").value, bits=h>=2160?40e6:h>=1080?16e6:8e6;
+  let mr=null;
+  for(const k of kinds){ if(!MediaRecorder.isTypeSupported(k))continue; try{mr=new MediaRecorder(stream,{mimeType:k,videoBitsPerSecond:bits,audioBitsPerSecond:192e3});break}catch{} }
+  if(!mr)throw new Error("this phone's browser can't record video");
+  const r=rec={id,mr,q:[],seq:0,t0:0,end:0,over:false,lost:false};
+  mr.onstart=()=>{ r.t0=Date.now(); say({t:"started",id,at:r.t0+off,type:mr.mimeType}); };
+  mr.ondataavailable=(e)=>{ if(e.data.size)r.q.push(e.data) };
+  mr.onstop=()=>{ r.end=r.end||Date.now(); r.over=true };
+  mr.onerror=(e)=>say({t:"oops",m:"the phone stopped recording: "+(e.error&&e.error.name)});
+  mr.start(1000); send(r); ui();
+}
+function stop(){ if(rec&&rec.mr.state!=="inactive"){rec.end=Date.now();rec.mr.stop()} ui() }
+async function send(r){ // every piece goes over in order and is kept until the PC has it
+  for(;;){
+    if(!r.q.length){ if(r.over)break; await sleep(150); continue }
+    let next=-1;
+    try{
+      const x=await post("chunk?id="+r.id+"&seq="+r.seq+"&type="+encodeURIComponent(r.mr.mimeType),r.q[0]);
+      if(x.ok)next=(await x.json()).next; else if(x.status===410){r.q=[];stop();break} else if(x.status===507){say({t:"oops",m:"the PC's disk is full"});r.q=[];stop();break}
+    }catch{}
+    r.lost=next<0;
+    if(next>r.seq){r.q.shift();r.seq=next} else await sleep(800);
+    status();
+  }
+  for(let i=0;i<60;i++){ try{const x=await post("done",JSON.stringify({id:r.id,seconds:(r.end-r.t0)/1000}));if(x.ok)break}catch{} await sleep(1000) }
+  if(rec===r)rec=null; ui();
+}
+function ui(){ const on=!!rec&&rec.mr.state!=="inactive"; $("rec").classList.toggle("on",on); for(const i of["flip","q"])$(i).disabled=!!rec; status(); }
+setInterval(()=>{ const on=!!rec&&rec.mr.state!=="inactive"; $("clock").classList.toggle("on",on); const s=on&&rec.t0?Math.floor((Date.now()-rec.t0)/1000):0; $("clock").textContent=on?Math.floor(s/60)+":"+String(s%60).padStart(2,"0"):""; },250);
+setInterval(async()=>{ let b=null; try{b=(await navigator.getBattery()).level}catch{} if(stream)say({t:"alive",battery:b,rec:rec?rec.id:"",behind:rec?rec.q.length:0,size:$("v").videoWidth+"×"+$("v").videoHeight,hidden:document.hidden}); },4000);
+async function awake(){ try{lock=await navigator.wakeLock.request("screen")}catch{} }
+document.addEventListener("visibilitychange",()=>{ if(!document.hidden&&stream){awake(); if(!rec&&stream.getVideoTracks()[0].readyState==="ended")camera().catch(()=>{}); } });
+$("flip").onclick=()=>{face=face==="user"?"environment":"user";store.set("face",face);camera().catch((e)=>{$("st").textContent=e.message})};
+$("q").onchange=()=>{store.set("q",$("q").value);camera().catch((e)=>{$("st").textContent=e.message})};
+$("mic").onclick=()=>{micOn=!micOn;store.set("mic",micOn?"1":"0");mic()};
+$("light").onclick=async()=>{const on=!$("light").classList.contains("act");try{await stream.getVideoTracks()[0].applyConstraints({advanced:[{torch:on}]});$("light").classList.toggle("act",on)}catch{}};
+$("rec").onclick=()=>say({t:"want",on:!rec});
+$("go").onclick=async()=>{
+  $("err").textContent="";
+  if(!navigator.mediaDevices){$("err").textContent="This browser doesn't allow the camera here. Try Chrome (Android) or Safari (iPhone).";return}
+  try{ await camera(); $("start").hidden=true;$("top").hidden=$("bar").hidden=false; awake(); listen(); }
+  catch(e){ $("err").textContent=e.name==="NotAllowedError"?"The camera is blocked. Allow it in the browser's settings for this page, then try again.":"The camera didn't open: "+e.message }
+};
+</script></body></html>

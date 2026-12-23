@@ -250,12 +250,12 @@ func main() {
 	pSetDpiCtx.Call(^uintptr(3)) // DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2 (-4)
 
 	base, _ := os.UserCacheDir() // %LOCALAPPDATA%
-	dataDir := filepath.Join(base, "ScreenRecorder")
+	dataDir := filepath.Join(base, dataName)
 	_ = os.MkdirAll(dataDir, 0o755)
 	if lf, err := os.OpenFile(filepath.Join(dataDir, "app.log"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644); err == nil {
 		log.SetOutput(lf)
 	}
-	log.Printf("Screen Recorder %s starting", AppVersion)
+	log.Printf("%s %s starting", AppName, AppVersion)
 
 	ln, port, ok := listen()
 	if !ok {
@@ -267,6 +267,7 @@ func main() {
 	plat := &winPlatform{}
 	app := newApp(dataDir, plat)
 	app.port = port
+	app.startPhone()
 	scale := 1.0
 	if dpi, _, _ := pGetDpiForSystem.Call(); dpi > 0 {
 		scale = float64(dpi) / 96
@@ -276,14 +277,14 @@ func main() {
 		DataPath:  filepath.Join(dataDir, "webview"),
 		WindowOptions: webview2.WindowOptions{
 			Title:  AppName,
-			Width:  uint(500 * scale),
+			Width:  uint(map[bool]float64{true: 940, false: 500}[appMode == "phone"] * scale),
 			Height: uint(720 * scale),
 			IconId: 1,
 			Center: true,
 		},
 	})
 	if w == nil {
-		messageBox("Screen Recorder needs the Microsoft Edge WebView2 Runtime, which comes with Windows 11.\n\n" +
+		messageBox(AppName + " needs the Microsoft Edge WebView2 Runtime, which comes with Windows 11.\n\n" +
 			"Install it from https://developer.microsoft.com/microsoft-edge/webview2/ and try again.")
 		return
 	}

@@ -231,7 +231,7 @@ type camOverlay struct {
 func (c *camOverlay) set(corner, size, shape string) {
 	c.mu.Lock()
 	c.corner, c.round = corner, shape != "box"
-	c.size = map[string]float64{"small": 0.17, "large": 0.36}[size]
+	c.size = map[string]float64{"small": 0.17, "large": 0.36, "huge": 0.5}[size]
 	if c.size == 0 {
 		c.size = 0.25
 	}

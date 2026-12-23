@@ -80,6 +80,10 @@ func main() {
 		return
 	}
 	a.port = port
+	if s := os.Getenv("SCREENREC_IPS"); s != "" {
+		testIPs = []string{s}
+	}
+	a.startPhone()
 	fmt.Printf("http://127.0.0.1:%d/?t=%s\n", port, a.token)
 	_ = exec.Command
 	log.Fatal(http.Serve(ln, a.handler()))

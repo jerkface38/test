@@ -249,3 +249,11 @@ func handleCLI() bool {
 	}
 	return false
 }
+
+// updateFor: update files are named for Screen Recorder, so the phone program ignores them.
+func updateFor(dirs []string) *Update {
+	if appMode != "" {
+		return nil
+	}
+	return findUpdate(dirs, AppVersion)
+}

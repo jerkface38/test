@@ -1,5 +1,12 @@
 # Screen Recorder
 
+**1.8.0:** sound devices are opened again after a change (`wasapiIn.follow`), chapter marks (`Mark`, `marksAfter`),
+disk guard (`noRoom`), rename, pictures out of a video (`list.go`). Tests: `tests/list_e2e.py`, `list_test.go`.
+
+**Phone and Screen Recorder** is a second program from this same source: build with `-X main.appMode=phone` (`mode.go`).
+`phone.go` = HTTPS page for the phone, mailbox, receiving its video; `web/phone.html` = the phone, `web/duo.html` = the
+PC window; live picture over WebRTC. Test: `tests/phone_e2e.py`.
+
 **1.7.1:** single windows through Windows.Graphics.Capture (`capture_wgc_windows.go`; PrintWindow is the
 fallback), honest skipped-picture count (`upTo` in `videoLoop`), warning from the last 10 s only, "minimized" note,
 spare shortcut letters (`otherKeys`).

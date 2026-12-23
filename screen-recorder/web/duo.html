@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Phone and Screen Recorder</title>
+<style>
+:root{--bg:#0e1014;--card:#171a21;--line:#2a2f3a;--text:#e6e9ef;--dim:#a2aab8;--accent:#6ea8ff;--red:#ff4757;--warn:#ffc65c}
+*{box-sizing:border-box}[hidden]{display:none!important}body{margin:0;background:var(--bg);color:var(--text);font:14px/1.5 "Segoe UI",system-ui,sans-serif}
+main{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(300px,1fr);gap:14px;padding:16px;max-width:1200px;margin:auto}
+@media(max-width:760px){main{grid-template-columns:1fr}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px}
+h2{font-size:15px;margin:0 0 10px}p{margin:0 0 8px}.dim{color:var(--dim)}small{color:var(--dim)}
+.btn{font:inherit;color:inherit;background:#222733;border:1px solid var(--line);border-radius:7px;padding:7px 13px;cursor:pointer}.btn:hover{border-color:var(--accent)}.btn:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+#qr{width:226px;height:226px;background:#fff;border-radius:8px;padding:16px;flex:none}#qr svg{display:block;width:100%;height:100%}
+.join{display:flex;gap:18px;align-items:flex-start;flex-wrap:wrap}.join ol{margin:0;padding-left:20px;flex:1;min-width:220px}.join li{margin-bottom:8px}
+#view{width:100%;max-height:52vh;background:#000;border-radius:8px;display:block}
+.stage{text-align:center}.big{width:92px;height:92px;border-radius:50%;border:4px solid var(--red);background:none;display:grid;place-items:center;margin:4px auto 10px;cursor:pointer}.big i{width:62px;height:62px;border-radius:50%;background:var(--red);transition:.15s}.big.on i{width:34px;height:34px;border-radius:7px}.big:disabled{opacity:.35;cursor:default}
+#time{font-size:30px;font-weight:600;font-variant-numeric:tabular-nums}#status{min-height:42px}.warn{color:var(--warn)}
+.row{display:flex;align-items:center;gap:10px;justify-content:space-between;padding:8px 0;border-top:1px solid var(--line);text-align:left}.row select{font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:5px 8px;max-width:62%}
+.row input{width:18px;height:18px;accent-color:var(--accent)}
+.it{display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--line)}.it div{flex:1}
+#addr{overflow-wrap:anywhere;user-select:all}
+</style></head><body><main>
+<section class="card">
+  <div id="join"><h2>Connect your phone</h2>
+    <div class="join"><div id="qr"></div><ol>
+      <li>Put the phone on the <b>same Wi-Fi</b> as this PC.</li>
+      <li>Point its camera at this code and open the link.</li>
+      <li>The phone says the connection isn't private. That's expected: the page comes from your own PC. Tap <b>Advanced</b>, then <b>Proceed</b>. On an iPhone: Show Details, then visit this website.</li>
+      <li>Tap <b>Turn on the camera</b> and allow it.</li></ol></div>
+    <p class="dim" style="margin-top:12px">If Windows asks about the firewall, allow it on <b>private networks</b>. Anyone with this code can send video to this window, so don't show it in a recording.</p>
+    <p id="other" hidden><small>Page doesn't open? Try another address: <select id="ips"></select></small></p>
+    <p><small id="addr"></small></p></div>
+  <div id="live" hidden><h2 id="who">Your phone</h2><video id="view" autoplay muted playsinline></video><p class="dim" id="phoneNote" style="margin-top:8px"></p></div>
+</section>
+<section class="card stage">
+  <button class="big" id="big" disabled aria-label="Record"><i></i></button>
+  <div id="time">0:00</div><p id="status" class="dim">Connect your phone first.</p>
+  <button class="btn" id="nowait" hidden>Don't wait for the rest</button>
+  <div class="row"><label for="what">Record</label><select id="what"><option value="both">Phone and screen</option><option value="phone">Phone only</option></select></div>
+  <div id="scr"><div class="row"><label for="src">Screen or window</label><select id="src"></select></div>
+  <div class="row"><label for="lay">Me in the screen video</label><select id="lay"><option value="no">Not in it</option><option value="small">Small</option><option value="medium">Medium</option><option value="large">Large</option><option value="huge">Half the height</option></select></div>
+  <div class="row" id="rPos"><label for="pos">Where</label><select id="pos"><option value="br">Bottom right</option><option value="bl">Bottom left</option><option value="tr">Top right</option><option value="tl">Top left</option></select></div>
+  <div class="row" id="rShape"><label for="shape">Shape</label><select id="shape"><option value="box">Whole picture</option><option value="circle">Circle</option></select></div>
+  <div class="row"><label for="sys">Computer sound</label><input type="checkbox" id="sys"></div>
+  <div class="row"><label for="mic">PC microphone</label><input type="checkbox" id="mic"></div>
+  <div class="row"><label for="fps">60 pictures a second (games)</label><input type="checkbox" id="fps"></div>
+  <div class="row"><label for="hide">Minimize this window while recording</label><input type="checkbox" id="hide"></div></div>
+</section>
+<section class="card" style="grid-column:1/-1"><h2>Recordings</h2><div id="list"></div><p style="margin:10px 0 0"><button class="btn" id="open">Open the folder</button> <small id="dir"></small></p></section>
+</main>
+<script src="/qrcode.js"></script><script>
+"use strict";
+const TOKEN=new URLSearchParams(location.search).get("t"), $=(i)=>document.getElementById(i), sleep=(ms)=>new Promise((r)=>setTimeout(r,ms));
+async function api(p,b){const r=await fetch("/api/"+p,{method:b===null?"GET":"POST",headers:{"X-Token":TOKEN},body:b===null?undefined:JSON.stringify(b||{})});const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||"Something went wrong ("+r.status+").");return j}
+let S=null,pc=null,track=null,alive=0,phone={},mode="idle",take=null,t0=0,worker=null,waiting=null,skip=false,urls=[],nat=null;
+const st=(m,w)=>{$("status").textContent=m;$("status").className=w?"warn":"dim"};
+const fmt=(s)=>{s=Math.max(0,Math.floor(s));const h=Math.floor(s/3600);return(h?h+":"+String(Math.floor(s/60)%60).padStart(2,"0"):Math.floor(s/60))+":"+String(s%60).padStart(2,"0")};
+const size=(b)=>b<1e9?Math.max(1,Math.round(b/1e6))+" MB":(b/1e9).toFixed(1)+" GB";
+const say=(m)=>api("phone/say",m);
+const here=()=>Date.now()-alive<13000;
+const linked=()=>here()&&pc&&pc.connectionState==="connected";
+function draw(){
+  const on=here()&&track;$("join").hidden=!!on;$("live").hidden=!on;
+  if(on){$("who").textContent=linked()?"Your phone is connected":"Connecting to your phone…";
+    $("phoneNote").textContent=[phone.size,phone.battery!=null?"battery "+Math.round(phone.battery*100)+"%":"",phone.behind>3?"sending, "+phone.behind+" s behind":"",phone.hidden?"the phone's page isn't on screen, so its camera may stop":""].filter(Boolean).join(" · ")}
+  const both=$("what").value==="both";$("scr").hidden=!both;$("rPos").hidden=$("rShape").hidden=$("lay").value==="no";
+  for(const e of document.querySelectorAll(".stage select,.stage input"))e.disabled=mode!=="idle";
+  $("big").disabled=mode==="busy"||(mode==="idle"&&!here());$("big").classList.toggle("on",mode==="rec");$("big").setAttribute("aria-label",mode==="rec"?"Stop and save":"Record");
+  if(mode==="idle"&&!$("status").dataset.keep)st(here()?"Ready. You can also press the red button on the phone.":"Connect your phone first.");
+}
+function qr(url){const q=qrcode(0,"M");q.addData(url);q.make();$("qr").innerHTML=q.createSvgTag({cellSize:4,margin:0,scalable:true});$("addr").textContent=url}
+async function info(){
+  const j=await api("phone/info",null);
+  if(JSON.stringify(j.urls)!==JSON.stringify(urls)){urls=j.urls||[];$("ips").textContent="";for(const u of urls)$("ips").add(new Option(new URL(u).hostname,u));$("other").hidden=urls.length<2;if(urls.length)qr(urls[0])}
+  if(j.error||!urls.length){$("addr").textContent=j.error||"This PC isn't on a home network right now.";$("addr").className="warn"}
+  $("dir").textContent=j.folder;const L=$("list");L.textContent="";
+  for(const f of j.folders||[]){const d=document.createElement("div");d.className="it";const i=document.createElement("div");i.textContent=f.name.slice(0,10)+"  "+f.name.slice(11,13)+":"+f.name.slice(13,15);const s=document.createElement("small");s.textContent=" · "+[f.phone&&"phone",f.screen&&"screen"].filter(Boolean).join(" + ")+" · "+size(f.bytes);i.append(s);const b=document.createElement("button");b.className="btn";b.textContent="Open";b.onclick=()=>api("phone/open",{name:f.name}).catch((e)=>st(e.message,1));d.append(i,b);L.append(d)}
+  if(!(j.folders||[]).length)L.innerHTML='<span class="dim">Nothing yet.</span>';
+  return j;
+}
+async function listen(){let at=-1;for(;;){try{const j=await api("phone/poll?after="+at,null);at=j.seq;for(const m of j.msgs)handle(m.data).catch((e)=>console.error(e))}catch{await sleep(1000)}draw()}}
+async function handle(m){
+  alive=Date.now();
+  if(m.t==="offer")await answer(m);
+  else if(m.t==="alive"){phone=m;if(!pc)say({t:"hi"})}
+  else if(m.t==="started"&&waiting&&m.id===take)waiting(m);
+  else if(m.t==="want")m.on?start():stop();
+  else if(m.t==="oops"){if(waiting)waiting(null,m.m);else st("Phone: "+m.m,1),$("status").dataset.keep=1}
+}
+async function answer(m){
+  if(pc)pc.close();const c=pc=new RTCPeerConnection();
+  c.ontrack=(e)=>{track=e.track;$("view").srcObject=new MediaStream([track]);$("view").play().catch(()=>{});if(mode==="rec"&&worker){camOff();camOn()}draw()};
+  c.onconnectionstatechange=draw;
+  await c.setRemoteDescription({type:"offer",sdp:m.sdp});await c.setLocalDescription(await c.createAnswer());
+  if(c.iceGatheringState!=="complete")await Promise.race([sleep(1500),new Promise((r)=>c.addEventListener("icegatheringstatechange",()=>{if(c.iceGatheringState==="complete")r()}))]);
+  if(c===pc)say({t:"answer",sdp:c.localDescription.sdp,n:m.n});
+}
+// The phone's picture for the corner of the screen video. A worker keeps going when this window is minimized.
+const W=`onmessage=async(e)=>{const{readable,url,token}=e.data,rd=readable.getReader();let cv,cx,busy=false,last=0;for(;;){const{value:f,done}=await rd.read();if(done)break;const now=performance.now();if(!busy&&now-last>30){last=now;busy=true;
+const k=Math.min(1,720/Math.min(f.displayWidth,f.displayHeight),1080/f.displayHeight),w=Math.round(f.displayWidth*k/2)*2,h=Math.round(f.displayHeight*k/2)*2;if(!cv||cv.width!==w||cv.height!==h){cv=new OffscreenCanvas(w,h);cx=cv.getContext("2d",{willReadFrequently:true})}cx.drawImage(f,0,0,w,h);
+fetch(url+"?w="+w+"&h="+h,{method:"POST",headers:{"X-Token":token},body:cx.getImageData(0,0,w,h).data}).catch(()=>{}).finally(()=>{busy=false})}f.close()}}`;
+function camOn(){if(!track)return;const t=track.clone(),{readable}=new MediaStreamTrackProcessor({track:t,maxBufferSize:2});worker=new Worker(URL.createObjectURL(new Blob([W],{type:"text/javascript"})));worker.t=t;worker.postMessage({readable,url:location.origin+"/api/cam",token:TOKEN},[readable])}
+function camOff(){if(worker){worker.t.stop();worker.terminate();worker=null}}
+async function start(){
+  if(mode!=="idle"||!here())return;
+  mode="busy";delete $("status").dataset.keep;nat=null;st("Starting…");draw();
+  const both=$("what").value==="both";let ok=false;
+  try{
+    take=(await api("phone/take")).id;
+    const got=new Promise((res,rej)=>{waiting=(m,err)=>{waiting=null;m?res(m):rej(new Error("The phone couldn't start: "+err))};setTimeout(()=>{if(waiting)waiting(null,"no answer from it")},9000)});
+    got.catch(()=>{});await say({t:"rec",id:take});const m=await got;ok=true;
+    await api("phone/times",{phoneAt:m.at});
+    if(both){if(S.settings.cam){camOn();await sleep(300)}nat=(await api("native/start",{source:$("src").value})).status}
+    t0=Date.now();mode="rec";st("Recording");draw();
+    if(both&&$("hide").checked)api("window",{action:"minimize"}).catch(()=>{});
+  }catch(e){if(ok)say({t:"stop",id:take});camOff();await sleep(ok?1500:0);await api("phone/close").catch(()=>{});mode="idle";$("status").dataset.keep=1;st(e.message,1);draw();info()}
+}
+async function stop(note){
+  if(mode!=="rec")return;
+  mode="busy";st("Saving…");draw();const sec=(Date.now()-t0)/1000;let bad=note||"";
+  say({t:"stop",id:take}).catch(()=>{});
+  if(nat)try{const r=await api("native/stop");bad=bad||r.warning||""}catch(e){bad=e.message}
+  camOff();api("status",{busy:false,title:"Phone and Screen Recorder"}).catch(()=>{});
+  if(nat&&$("hide").checked)api("window",{action:"restore"}).catch(()=>{});
+  skip=false;$("nowait").hidden=false;
+  for(;;){const j=await info().catch(()=>null);if(j&&(!j.take||j.take.closed))break;if(skip||(j&&j.take.quiet>90)){await api("phone/close").catch(()=>{});bad=bad||"The phone's video may be missing its end: it didn't finish sending.";break}st("Getting the rest from the phone… "+(j?size(j.take.bytes):""));await sleep(700)}
+  $("nowait").hidden=true;mode="idle";$("status").dataset.keep=1;st(bad||"Saved, "+fmt(sec)+". It's at the top of the list below.",!!bad);draw();info();
+}
+let tick=0;
+setInterval(async()=>{
+  if(mode==="rec"){const s=(Date.now()-t0)/1000;$("time").textContent=fmt(s);
+    if(Math.floor(s)!==tick){tick=Math.floor(s);if(nat)api("status",{busy:true,title:"● Recording "+fmt(s),clock:fmt(s),paused:false,waiting:false}).catch(()=>{});
+      if(nat)try{nat=await api("native/status",null);if(mode!=="rec")return;if(nat.noRoom)return stop("The disk was nearly full, so it stopped and saved.");if(nat.err||!nat.running)return stop("The screen recording stopped: "+(nat.err||"unknown reason"));
+        const w=[!here()&&"lost the phone (it keeps recording and catches up)",nat.sysNote,nat.micNote,nat.frozen&&"the window is minimized, so its picture stands still"].filter(Boolean);st(w.length?w.join(" · "):"Recording",w.length)}catch{}
+      else st(here()?"Recording":"Lost the phone. It keeps recording and catches up.",!here())}}
+  else if(mode==="idle")$("time").textContent="0:00";draw()},500);
+async function save(p){Object.assign(S.settings,p);S=await api("settings",S.settings);show()}
+function show(){const s=S.settings;$("lay").value=s.cam?s.camSize:"no";$("pos").value=s.camPos;$("shape").value=s.camShape;$("sys").checked=s.systemAudio;$("mic").checked=s.mic;$("fps").checked=s.fps===60;$("hide").checked=s.hideWhileRecording;draw()}
+async function sources(){const {sources:L}=await api("sources",null),v=$("src").value||S.settings.source;$("src").textContent="";for(const x of L)$("src").add(new Option((x.title||x.id)+(x.sub?" ("+x.sub+")":""),x.id));if([...$("src").options].some((o)=>o.value===v))$("src").value=v}
+$("big").onclick=()=>mode==="rec"?stop():start();$("nowait").onclick=()=>{skip=true};$("open").onclick=()=>api("phone/open").catch((e)=>st(e.message,1));
+$("what").onchange=draw;$("ips").onchange=()=>qr($("ips").value);$("src").onfocus=()=>sources().catch(()=>{});$("src").onchange=()=>save({source:$("src").value});
+$("lay").onchange=()=>save($("lay").value==="no"?{cam:false}:{cam:true,camSize:$("lay").value});$("pos").onchange=()=>save({camPos:$("pos").value});$("shape").onchange=()=>save({camShape:$("shape").value});
+$("sys").onchange=()=>save({systemAudio:$("sys").checked});$("mic").onchange=()=>save({mic:$("mic").checked});$("fps").onchange=()=>save({fps:$("fps").checked?60:30});$("hide").onchange=()=>save({hideWhileRecording:$("hide").checked});
+window.onPill=(w)=>{if(w==="stop")stop()};window.onHotkey=()=>{mode==="rec"?stop():mode==="idle"&&api("window",{action:"restore"})};window.app={async closeRequested(){await stop();api("quit").catch(()=>{})}};
+(async()=>{S=await api("state",null);if(!S.settings.lastSeenVersion){await save({lastSeenVersion:S.version,cam:true,camShape:"box",camSize:"medium"})}show();await sources().catch(()=>{});await info();listen();say({t:"hi"});setInterval(()=>{if(mode==="idle"&&!here())info().catch(()=>{})},5000)})();
+</script></body></html>

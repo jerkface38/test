@@ -312,7 +312,7 @@ func (w *wgcWindow) close() {
 // disk during the first try: if the app dies there, the next start uses the old way.
 func newWindowCapturer(hwnd uintptr) capturer {
 	base, _ := os.UserCacheDir()
-	note := filepath.Join(base, "ScreenRecorder", "window-capture-try.txt")
+	note := filepath.Join(base, dataName, "window-capture-try.txt")
 	if b, err := os.ReadFile(note); err == nil && string(b) == AppVersion {
 		log.Printf("the graphics card window capture crashed last time; using the slower way")
 		return newGDIWindow(hwnd, true)

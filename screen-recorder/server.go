@@ -22,10 +22,8 @@ import (
 )
 
 var AppVersion = "1.8.0" // set at build time with -X main.AppVersion=…
-const AppName = "Screen Recorder"
 
 // Fixed port so a second copy can find the first one and bring it to the front.
-const fixedPort = 47681
 
 //go:embed web
 var webFiles embed.FS
@@ -88,6 +86,8 @@ func defaultSettings() Settings {
 }
 
 type App struct {
+	phone *phoneLink // the phone camera (only in Phone and Screen Recorder)
+
 	mu         sync.Mutex
 	dataDir    string
 	settings   Settings
@@ -202,7 +202,7 @@ func (a *App) fixSettings(s *Settings) {
 }
 
 func (a *App) defaultFolder() string {
-	return filepath.Join(a.plat.VideosDir(), "Screen Recordings")
+	return filepath.Join(a.plat.VideosDir(), saveTo)
 }
 
 func (a *App) folder() string {
@@ -248,8 +248,8 @@ func listen() (net.Listener, int, bool) {
 		b, _ := io.ReadAll(r.Body)
 		return string(b)
 	}
-	if hello := get("v=1"); strings.HasPrefix(hello, "screenrec ") {
-		running := strings.TrimSpace(strings.TrimPrefix(hello, "screenrec "))
+	if hello := get("v=1"); strings.HasPrefix(hello, helloName) {
+		running := strings.TrimSpace(strings.TrimPrefix(hello, helloName))
 		if versionLess(running, AppVersion) && get("quit=1") == "quitting" {
 			for i := 0; i < 50; i++ {
 				time.Sleep(100 * time.Millisecond)
@@ -329,6 +329,12 @@ func (a *App) handler() http.Handler {
 	static := http.FileServer(http.FS(sub))
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
+		if r.URL.Path == "/" && homePage != "index.html" {
+			b, _ := webFiles.ReadFile("web/" + homePage)
+			w.Header().Set("Content-Type", "text/html; charset=utf-8")
+			_, _ = w.Write(b)
+			return
+		}
 		static.ServeHTTP(w, r)
 	})
 	mux.HandleFunc("/hello", func(w http.ResponseWriter, r *http.Request) {
@@ -349,7 +355,7 @@ func (a *App) handler() http.Handler {
 		if q.Get("show") == "1" {
 			a.plat.Window("restore")
 		}
-		io.WriteString(w, "screenrec "+AppVersion)
+		io.WriteString(w, helloName+AppVersion)
 	})
 
 	api := func(path string, h func(w http.ResponseWriter, r *http.Request)) {
@@ -359,7 +365,7 @@ func (a *App) handler() http.Handler {
 				return
 			}
 			if r.Method != http.MethodPost && path != "state" && path != "sources" && path != "thumb" &&
-				path != "mics" && path != "native/status" && path != "media" && path != "trim/info" {
+				path != "mics" && path != "native/status" && path != "media" && path != "trim/info" && path != "phone/info" && path != "phone/poll" {
 				fail(w, 405, "POST only")
 				return
 			}
@@ -449,6 +455,9 @@ func (a *App) handler() http.Handler {
 	a.extraRoutes(api)
 	a.trimRoutes(api)
 	a.listRoutes(api)
+	if appMode == "phone" {
+		a.phoneRoutes(api)
+	}
 
 	api("sources", func(w http.ResponseWriter, r *http.Request) {
 		eng := a.plat.Native()
@@ -515,6 +524,9 @@ func (a *App) handler() http.Handler {
 			return
 		}
 		file, err := a.newFileLocked("mp4")
+		if a.phone != nil && err == nil { // both videos go in one folder
+			file, err = a.phone.screenFile(file)
+		}
 		if err != nil {
 			a.mu.Unlock()
 			fail(w, 500, err.Error())
@@ -538,6 +550,9 @@ func (a *App) handler() http.Handler {
 			return
 		}
 		a.native, a.nativeFile = rec, file
+		if a.phone != nil {
+			a.phone.screenStarted(rec.Status().Seconds)
+		}
 		writeJSON(w, map[string]any{"name": file.name, "path": file.path, "status": rec.Status()})
 	})
 
@@ -781,7 +796,7 @@ func (a *App) handler() http.Handler {
 		a.mu.Lock()
 		dirs := a.plat.SearchDirs()
 		a.mu.Unlock()
-		u := findUpdate(dirs, AppVersion)
+		u := updateFor(dirs)
 		if u == nil {
 			writeJSON(w, map[string]any{"found": false})
 			return
@@ -811,7 +826,7 @@ func (a *App) handler() http.Handler {
 			a.mu.Unlock()
 			fail(w, 500, err.Error())
 		}
-		u := findUpdate(dirs, AppVersion)
+		u := updateFor(dirs)
 		if u == nil {
 			done(errors.New("That update isn't there any more."))
 			return
@@ -914,6 +929,11 @@ func (a *App) stopNative() (item *RecentItem, stopErr, err error) {
 
 // closeAll closes any open files (the app is exiting); what was written stays on disk.
 func (a *App) closeAll() {
+	if a.phone != nil {
+		a.phone.mu.Lock()
+		a.phone.closeTake(0)
+		a.phone.mu.Unlock()
+	}
 	a.stopReplay()
 	a.mu.Lock()
 	rec := a.native

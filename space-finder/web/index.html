@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Space Finder</title>
+<style>
+:root{--bg:#0e1014;--card:#171a21;--line:#2a2f3a;--text:#e6e9ef;--dim:#a2aab8;--accent:#6ea8ff;--ok:#4fd49a;--warn:#ffc65c;--red:#ff6b78}
+*{box-sizing:border-box}[hidden]{display:none!important}body{margin:0;background:var(--bg);color:var(--text);font:14px/1.5 "Segoe UI",system-ui,sans-serif}
+button,select,input{font:inherit;color:inherit}main{max-width:1180px;margin:auto;padding:16px 18px 90px}
+.btn{background:#222733;border:1px solid var(--line);border-radius:7px;padding:6px 12px;cursor:pointer;white-space:nowrap}.btn:hover{border-color:var(--accent)}.btn:disabled{opacity:.45;cursor:default}.btn.p{background:var(--accent);color:#07111f;border-color:var(--accent);font-weight:600}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+header{display:flex;gap:12px;align-items:center;flex-wrap:wrap}h1{font-size:19px;margin:0;flex:1}
+.dim{color:var(--dim)}.small{font-size:12.5px}.warn{color:var(--warn)}
+#drives{display:flex;flex-wrap:wrap;gap:10px;margin:14px 0}.dr{flex:1 1 190px;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:9px 12px}.bar{height:7px;border-radius:4px;background:#2b303c;overflow:hidden;margin-top:6px}.bar i{display:block;height:100%;background:var(--accent)}.bar i.full{background:var(--red)}
+#note{background:#2b2413;border:1px solid #5c4a1c;border-radius:8px;padding:9px 13px;margin-bottom:12px}
+nav{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 4px}nav button{background:none;border:1px solid var(--line);border-radius:8px;padding:7px 12px;cursor:pointer;text-align:left}nav button[aria-selected=true]{background:#22304a;border-color:var(--accent)}nav small{display:block;color:var(--dim)}
+#why{margin:8px 0 10px}#q{background:var(--card);border:1px solid var(--line);border-radius:7px;padding:7px 11px;width:230px}
+.tools{display:flex;gap:10px;align-items:center;margin-bottom:6px;flex-wrap:wrap}
+.it{display:grid;grid-template-columns:22px minmax(0,1fr) auto 86px;gap:4px 12px;align-items:center;padding:9px 6px;border-top:1px solid var(--line)}.it:hover{background:#14171e}
+.it input{width:16px;height:16px;accent-color:var(--accent)}.nm{font-weight:600;overflow-wrap:anywhere}.nm span{font-weight:400;color:var(--dim)}.sz{text-align:right;font-variant-numeric:tabular-nums;font-weight:600}
+.act{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}.tag{font-size:12px;border:1px solid #6b5a2a;color:var(--warn);border-radius:5px;padding:0 6px;margin-left:6px;font-weight:400!important}
+.paths{grid-column:2/-1;color:var(--dim);font-size:12.5px;overflow-wrap:anywhere}
+#foot{position:fixed;left:0;right:0;bottom:0;background:#141821;border-top:1px solid var(--line);padding:11px 20px;display:flex;gap:14px;align-items:center;justify-content:flex-end}
+dialog{background:var(--card);color:var(--text);border:1px solid var(--line);border-radius:12px;padding:20px;max-width:640px;width:calc(100% - 40px)}dialog::backdrop{background:#000a}h2{font-size:17px;margin:0 0 10px}.end{display:flex;justify-content:flex-end;gap:8px;margin-top:16px}
+.list{max-height:40vh;overflow:auto;background:var(--bg);border:1px solid var(--line);border-radius:7px;padding:8px 11px;font-size:12.5px;overflow-wrap:anywhere}
+dialog input[type=number],dialog input[type=text],dialog select{background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:6px 9px}dialog label{display:block;margin:8px 0}
+.fr{display:flex;gap:8px;align-items:center;padding:6px 0;border-top:1px solid var(--line)}.fr span{flex:1;overflow-wrap:anywhere}
+.big{display:grid;grid-template-columns:minmax(0,1fr) 34% 86px 74px;gap:12px;align-items:center;padding:6px;border-top:1px solid var(--line)}.big button.l{background:none;border:0;padding:0;text-align:left;cursor:pointer;color:var(--accent);overflow-wrap:anywhere}
+</style></head><body><main>
+<header><h1>Space Finder</h1><button class="btn" id="scan">Scan again</button><button class="btn" id="list">Open Watch List</button><button class="btn" id="setup">Folders and rules</button></header>
+<div id="drives"></div><div id="note" hidden></div>
+<nav id="tabs" role="tablist"></nav>
+<div id="why" class="dim"></div>
+<div class="tools" id="tools"><input id="q" type="search" placeholder="Search" aria-label="Search"><button class="btn" id="all">Tick all</button><span class="dim small" id="count"></span></div>
+<div id="out"></div>
+</main>
+<div id="foot" hidden><span id="sum"></span><button class="btn p" id="del">Move to Recycle Bin…</button></div>
+<dialog id="dDel"><h2 id="dT"></h2><div class="list" id="dL"></div><p class="dim">They go to the Recycle Bin, so you can put them back. The space is only free once you empty the bin.</p><p class="warn" id="dW"></p><div class="end"><button class="btn" data-x>Cancel</button><button class="btn p" id="dGo">Move to Recycle Bin</button></div></dialog>
+<dialog id="dFin"><h2 id="fT"></h2><div id="fShow"><label><input type="radio" name="f" value="ep" checked> I've watched up to season <input type="number" id="fS" min="1" max="99" style="width:64px"> episode <input type="number" id="fE" min="1" max="9999" style="width:76px"></label><label><input type="radio" name="f" value="se"> I've finished every season up to season <input type="number" id="fS2" min="1" max="99" style="width:64px"></label><label><input type="radio" name="f" value="all"> I've finished the whole show</label></div><p class="dim" id="fN"></p><p class="warn" id="fW"></p><div class="end"><button class="btn" data-x>Cancel</button><button class="btn p" id="fGo">Save to Watch List</button></div></dialog>
+<dialog id="dSame"><h2 id="sT"></h2><label>Which one on your list is it?<br><input type="text" id="sI" list="titles" style="width:100%"></label><datalist id="titles"></datalist><p class="warn" id="sW"></p><div class="end"><button class="btn" data-x>Cancel</button><button class="btn p" id="sGo">That's it</button></div></dialog>
+<dialog id="dSet"><h2>Folders and rules</h2><div id="roots"></div><p style="margin:10px 0"><button class="btn" id="addV">Add a movie or show folder</button> <button class="btn" id="addG">Add a game folder</button></p>
+<label>Wait <input type="number" id="wait" min="0" max="365" style="width:70px"> days after a file arrives before calling it safe</label><p class="dim small">For one title that has to stay longer, put a date under "Keep until" in the Watch List.</p>
+<p class="small dim">Watch List: <span id="lp"></span> <button class="btn" id="pl">Use another file</button></p><p class="warn" id="setW"></p><div class="end"><button class="btn p" data-x>Done</button></div></dialog>
+<script>
+"use strict";
+const $=(i)=>document.getElementById(i),TOKEN=new URLSearchParams(location.search).get("t");
+async function api(p,b){const r=await fetch("/api/"+p,{method:"POST",headers:{"X-Token":TOKEN},body:JSON.stringify(b||{})});const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||"Something went wrong.");return j}
+const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
+const gb=(n)=>n>=1e12?(n/1e12).toFixed(2)+" TB":n>=1e10?Math.round(n/1e9)+" GB":n>=1e9?(n/1e9).toFixed(1)+" GB":Math.max(1,Math.round(n/1e6))+" MB";
+const day=(s)=>new Date(s+"T12:00").toLocaleDateString(undefined,{month:"short",day:"numeric",year:"numeric"});
+const btn=(t,f,c)=>{const b=el("button","btn "+(c||""),t);b.onclick=()=>Promise.resolve(f()).catch((e)=>say(e.message));return b};
+const TABS=[["safe","Safe to delete","Finished, and past the waiting time."],["wait","Finished, waiting","You've finished these, but they haven't been here long enough yet, or your list says to keep them until a certain day."],
+["look","Look first","Finished, but your note mentions a rewatch or that you weren't sure."],["unknown","Not on your list","These have no match in the Watch List. Mark them finished here, or say which title they are."],
+["keep","Not finished","On your list, but not finished."],["twice","You have it twice","More than one copy of the same movie or episode, usually in different quality. Tick the one you don't need. If it hasn't waited long enough yet, check that yourself."],["game","Games","Biggest first. Uninstall games from Steam or Windows, not from here."],["big","What fills a drive","Everything on a drive, biggest first."]];
+let S={items:[],titles:[],drives:[],roots:[]},tab="safe",ticked=new Set(),rev=-1,open=new Set(),msg="",cur=null,bigDir="",parts=[];
+const say=(m)=>{msg=m;notes()};
+function pick(t){return S.items.filter((i)=>t==="game"?i.kind==="game":t==="twice"?i.twice:i.kind!=="game"&&i.verdict===t)}
+function notes(){const n=[msg,S.listErr,...(S.problems||[]),!S.roots.length&&"No folders yet. Press Folders and rules and add where your movies and shows are."].filter(Boolean);$("note").hidden=!n.length;$("note").textContent=n.join(" · ")}
+function draw(){
+  notes();const D=$("drives");D.textContent="";
+  for(const d of S.drives){const c=el("div","dr"),u=1-d.free/d.total;c.append(el("b","",d.path.replace(/[\\/]$/,"")),document.createTextNode("  "+gb(d.free)+" free of "+gb(d.total)));const b=el("div","bar"),i=el("i",u>.93?"full":"");i.style.width=u*100+"%";b.append(i);c.append(b);D.append(c)}
+  const N=$("tabs");N.textContent="";
+  for(const[k,n]of TABS){const L=k==="big"?null:pick(k);if((k==="twice"||k==="game"||k==="look")&&!L.length&&tab!==k)continue;const b=el("button","",n);b.setAttribute("role","tab");b.setAttribute("aria-selected",tab===k);b.append(el("small","",L?gb(L.reduce((a,i)=>a+i.size,0)*(L.length?1:0)||0).replace(/^1 MB$/,L.length?"1 MB":"nothing"):"any drive"));b.onclick=()=>{tab=k;ticked.clear();msg="";draw()};N.append(b)}
+  $("why").textContent=TABS.find((t)=>t[0]===tab)[2]+(tab==="wait"?" The wait is "+S.waitDays+" days from when the file arrived.":"");
+  $("tools").hidden=tab==="big";$("all").hidden=tab!=="safe";$("scan").disabled=S.scanning;$("scan").textContent=S.scanning?"Scanning… "+S.seen.toLocaleString()+" files":"Scan again";
+  if(tab==="big")return big();
+  const O=$("out");O.textContent="";const words=$("q").value.toLowerCase().split(/\s+/).filter(Boolean);
+  const L=pick(tab).filter((i)=>words.every((w)=>(i.title+" "+i.listed+" "+i.paths[0]).toLowerCase().includes(w)));
+  $("count").textContent=L.length?L.length+(L.length===1?" title, ":" titles, ")+gb(L.reduce((a,i)=>a+i.size,0)):"";
+  if(!L.length)O.append(el("p","dim",S.scanning?"Looking through your folders…":words.length?"Nothing matches that.":"Nothing here."));
+  for(const i of L)O.append(row(i));foot()}
+function row(i){
+  const r=el("div","it"),c=el("input");c.type="checkbox";c.checked=ticked.has(i.id);c.setAttribute("aria-label","Tick "+i.title);c.onchange=()=>{c.checked?ticked.add(i.id):ticked.delete(i.id);foot()};
+  const can=i.kind!=="game"&&i.verdict!=="wait"&&tab!=="twice";if(!can)c.style.visibility="hidden";
+  const m=el("div"),n=el("div","nm",i.listed||i.title);if(i.year&&!(i.listed||"").includes(i.year))n.append(el("span",""," "+i.year));if(i.what)n.append(el("span",""," · "+i.what));
+  if(i.twice&&tab!=="twice")n.append(el("span","tag","twice"));m.append(n);
+  const w=[i.kind==="game"&&!i.listed?"":i.why,i.until&&"wait until "+day(i.until),i.note&&"“"+i.note+"”"].filter(Boolean).join(" · ");if(w)m.append(el("div","dim small",w));
+  if(i.guess){const g=el("div","small");g.append(document.createTextNode("Is it "+i.guess+"?  "),btn("Yes",()=>same(i,i.guess)),document.createTextNode(" "),btn("No",()=>same(i,"")));m.append(g)}
+  const a=el("div","act");
+  if(i.verdict==="look")a.append(btn("OK to delete",()=>api("ready",{id:i.id}).then(tick)));
+  if(i.verdict==="wait"&&!i.byList)a.append(btn("It's fine now",()=>api("ready",{id:i.id}).then(tick)));
+  if(i.verdict==="keep"||i.verdict==="unknown")a.append(btn("I finished it",()=>finish(i)));
+  if(i.verdict==="unknown"&&!i.guess&&i.kind!=="game")a.append(btn("It's on my list",()=>{cur=i;$("sT").textContent=i.title;$("sI").value="";$("sW").textContent="";$("dSame").showModal()}));
+  if(tab!=="twice")a.append(btn(i.paths.length>1?(open.has(i.id)?"Hide":"Files"):"Show in folder",()=>{if(i.paths.length===1)return api("reveal",{path:i.paths[0]});open.has(i.id)?open.delete(i.id):open.add(i.id);draw()}));
+  r.append(c,m,a,el("div","sz",gb(i.size)));
+  if(open.has(i.id)||tab==="twice"){const p=el("div","paths");i.paths.forEach((x,k)=>{const d=el("div","fr");if(tab==="twice"){const t=el("input");t.type="checkbox";t.checked=ticked.has("f:"+x);t.setAttribute("aria-label","Delete "+x);t.onchange=()=>{t.checked?ticked.add("f:"+x):ticked.delete("f:"+x);foot()};d.append(t)}d.append(el("span","",x),el("b","",gb(i.sizes[k])),btn("Show",()=>api("reveal",{path:x})));p.append(d)});r.append(p)}
+  return r}
+const same=(i,t)=>api("same",{id:i.id,title:t}).then(tick);
+function foot(){const L=S.items.filter((i)=>ticked.has(i.id));for(const i of S.items)i.paths.forEach((x,k)=>{if(ticked.has("f:"+x))L.push({size:i.sizes[k]})});$("foot").hidden=!L.length||tab==="big";$("sum").textContent=L.length+" ticked, "+gb(L.reduce((a,i)=>a+i.size,0))}
+$("all").onclick=()=>{const L=pick("safe");if(L.every((i)=>ticked.has(i.id)))ticked.clear();else L.forEach((i)=>ticked.add(i.id));draw()};
+let going=null;
+$("del").onclick=async()=>{try{const ids=[...ticked],p=await api("plan",{ids});going={ids,paths:p.paths};$("dT").textContent="Move "+gb(p.size)+" to the Recycle Bin?";$("dL").textContent="";for(const x of p.paths)$("dL").append(el("div","",x));const nf=S.items.filter((i)=>i.verdict!=="safe"&&(ticked.has(i.id)||i.paths.some((x)=>ticked.has("f:"+x)))),both=S.items.filter((i)=>tab==="twice"&&i.kind==="movie"&&i.paths.every((x)=>ticked.has("f:"+x)));$("dW").textContent=nf.length?"Not marked safe: "+nf.map((i)=>i.title).join(", ")+". ":"";if(both.length)$("dW").textContent+="That's every copy of "+both.map((i)=>i.title).join(", ")+".";$("dGo").disabled=false;$("dDel").showModal()}catch(e){say(e.message)}};
+$("dGo").onclick=async()=>{$("dGo").disabled=true;try{await api("trash",going);ticked.clear();$("dDel").close();msg="Moved to the Recycle Bin. Empty it to free the space.";const b=btn("Open Recycle Bin",()=>api("openbin"));await tick();$("note").append(" ",b)}catch(e){$("dDel").close();ticked.clear();await tick();say(e.message)}};
+function finish(i){cur=i;$("fT").textContent="You finished "+(i.listed||i.title)+"?";$("fShow").hidden=i.kind!=="show";$("fS").value=$("fS2").value=i.season||1;$("fE").value=i.ep||"";document.querySelector(i.ep?"[name=f][value=ep]":"[name=f][value=se]").checked=true;$("fN").textContent=i.listed?"This changes its row in the Watch List.":"This adds it to the Watch List.";$("fW").textContent="";$("dFin").showModal()}
+for(const k of["fS","fE","fS2"])$(k).onfocus=()=>{document.querySelector("[name=f][value="+(k==="fS2"?"se":"ep")+"]").checked=true};
+$("fGo").onclick=async()=>{const k=cur.kind!=="show"?"all":document.querySelector("[name=f]:checked").value,q={id:cur.id,whole:k==="all"};if(k==="ep"){q.season=+$("fS").value;q.through=+$("fE").value;if(!q.season||!q.through){$("fW").textContent="Fill in the season and the episode.";return}}if(k==="se"){q.season=+$("fS2").value;if(!q.season){$("fW").textContent="Fill in the season.";return}}
+  $("fGo").disabled=true;try{await api("finish",q);$("dFin").close();await tick()}catch(e){$("fW").textContent=e.message}$("fGo").disabled=false};
+$("sGo").onclick=async()=>{const t=$("sI").value.trim();if(!S.titles.includes(t)){$("sW").textContent="Pick a title from your list.";return}try{await same(cur,t);$("dSame").close()}catch(e){$("sW").textContent=e.message}};
+$("list").onclick=()=>api("openlist").catch((e)=>say(e.message));$("scan").onclick=()=>{msg="";api("scan").then(tick)};$("q").oninput=draw;
+function roots(){const R=$("roots");R.textContent="";for(const r of S.roots){const d=el("div","fr");d.append(el("span","",r.path),el("small","dim",r.kind==="game"?"games":"movies and shows"),btn("Remove",()=>setRoots(S.roots.filter((x)=>x!==r))));R.append(d)}if(!S.roots.length)R.append(el("p","dim","No folders yet."))}
+async function setRoots(L){await api("settings",{roots:L});S.roots=L;roots();dirty=true}
+let dirty=false;const add=async(kind)=>{try{const p=await api("pickfolder");if(p.ok&&!S.roots.some((r)=>r.path===p.path))await setRoots([...S.roots,{path:p.path,kind}])}catch(e){$("setW").textContent=e.message}};
+$("addV").onclick=()=>add("video");$("addG").onclick=()=>add("game");$("setup").onclick=()=>{roots();$("wait").value=S.waitDays;$("lp").textContent=S.listPath;$("setW").textContent="";dirty=false;$("dSet").showModal()};
+$("pl").onclick=()=>api("picklist").then(tick).then(()=>{$("lp").textContent=S.listPath}).catch((e)=>{$("setW").textContent=e.message});
+$("dSet").addEventListener("close",async()=>{if(+$("wait").value!==S.waitDays)await api("settings",{waitDays:+$("wait").value});if(dirty)await api("scan");tick()});
+for(const b of document.querySelectorAll("[data-x]"))b.onclick=()=>b.closest("dialog").close();
+let bigN=0;
+async function big(fresh){
+  const me=++bigN,O=$("out");if(!bigDir)bigDir=(S.drives[0]||{}).path||"";
+  const h=el("div","tools"),s=el("select","btn");s.setAttribute("aria-label","Drive");for(const d of S.drives)s.append(new Option(d.path,d.path));s.value=bigDir;s.onchange=()=>{bigDir=s.value;parts=[];big()};h.append(s);
+  if(parts.length)h.append(btn("← Back",()=>{parts.pop();big()}),el("span","dim",parts.join(" › ")));h.append(btn("Scan this drive again",()=>big(true)));$("foot").hidden=true;
+  let j;try{j=await api("tree",{dir:bigDir,parts,fresh:!!fresh})}catch(e){say(e.message);return}
+  if(me!==bigN||tab!=="big")return;O.textContent="";O.append(h);
+  if(j.busy){O.append(el("p","dim","Reading the whole drive… "+(j.seen||0).toLocaleString()+" files so far"));setTimeout(()=>{if(me===bigN&&tab==="big")big()},700);return}
+  const top=(j.rows||[])[0];for(const r of j.rows||[]){const d=el("div","big"),l=r.dir?el("button","l",r.name):el("span","",r.name);if(r.dir)l.onclick=()=>{parts.push(r.name);big()};const b=el("div","bar"),i=el("i");i.style.width=r.size/top.size*100+"%";b.append(i);d.append(l,b,el("div","sz",gb(r.size)),btn("Show",()=>api("reveal",{path:r.path})));O.append(d)}
+  if(!top)O.append(el("p","dim","Nothing big in here."))}
+let busy=false;
+async function tick(){if(busy)return;busy=true;try{const j=await api("state",{rev});const was=S.scanning;if(j.items){ticked.clear();rev=j.rev}else{j.items=S.items;j.titles=S.titles}const same=JSON.stringify([j.drives,j.listErr,j.scanning&&j.seen,j.scanning,j.problems])===JSON.stringify([S.drives,S.listErr,S.scanning&&S.seen,S.scanning,S.problems]);const re=j.items!==S.items;S=j;S.items=S.items||[];if(re){$("titles").textContent="";for(const t of S.titles)$("titles").append(new Option(t))}if((re||!same||was!==j.scanning)&&tab!=="big")draw();else if(tab!=="big")foot()}catch(e){say("The app stopped answering. Close it and open it again.")}busy=false}
+tick();setInterval(()=>{if(!document.querySelector("dialog[open]"))tick()},S.scanning?700:2500);
+</script></body></html>

@@ -12,7 +12,7 @@ Read it before changing something, update it after.
 - It refuses to build when a file isn't on the Map, a chunk can't be found or a field is empty.
 - It marks every chunk whose code changed since its notes were checked. Read those again, fix the
   words, then run it with `-accept`.
-- What touches what comes from the code: Go through its type checker, page code and Python by
+- What touches what comes from the code: Go through its type checker, page code and Python (inside one file only, so far) by
   name, a page to its program by the addresses it asks for.
 
 ## The notes file

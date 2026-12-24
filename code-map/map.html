@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Code Map: /*NAME*/</title>
+<style>
+:root{--bg:#f4f5f2;--card:#fff;--line:#d9dcd4;--text:#1d211c;--dim:#5d655b;--tile:#eceee8;--uses:#1d62c4;--usesbg:#dbe8fb;--feels:#b1500a;--feelsbg:#fde6d2;--sel:#1d211c;--selt:#fff;--bad:#b3261e;--badbg:#fbe1de}
+@media(prefers-color-scheme:dark){:root{--bg:#141613;--card:#1c1f1b;--line:#343932;--text:#e7eae4;--dim:#a3aba0;--tile:#282c26;--uses:#8bb8ff;--usesbg:#1f3557;--feels:#ffb27a;--feelsbg:#4d2c14;--sel:#e7eae4;--selt:#141613;--bad:#ff9a90;--badbg:#4c211d}}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 "Segoe UI",system-ui,sans-serif}
+button,input{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--uses);outline-offset:2px}
+header{position:sticky;top:0;z-index:5;background:var(--card);border-bottom:1px solid var(--line);padding:10px 16px;display:flex;gap:10px 14px;align-items:center;flex-wrap:wrap}
+h1{font-size:18px;margin:0;margin-right:auto}h1 small{font-weight:400;font-size:14px;color:var(--dim);margin-left:8px}
+#q{background:var(--bg);border:1px solid var(--line);border-radius:7px;padding:7px 11px;width:230px}
+.seg{display:flex;border:1px solid var(--line);border-radius:7px;overflow:hidden}.seg button{border:0;background:none;padding:7px 13px;cursor:pointer}.seg button[aria-pressed=true]{background:var(--sel);color:var(--selt)}
+main{display:grid;grid-template-columns:minmax(0,1fr) minmax(340px,440px);align-items:start}
+#left{padding:14px 16px 60px;position:relative}
+#side{position:sticky;top:57px;height:calc(100vh - 57px);overflow:auto;border-left:1px solid var(--line);background:var(--card);padding:16px 18px 60px}
+#wires{position:absolute;inset:0;pointer-events:none;z-index:2}
+#wires path{fill:none;stroke-width:1.6;opacity:.55}
+.key{color:var(--dim);margin:0 0 12px;max-width:75ch}.key b{font-weight:600;padding:1px 7px;border-radius:5px}.k1{background:var(--usesbg);color:var(--uses)}.k2{background:var(--feelsbg);color:var(--feels)}
+#map{columns:3 270px;column-gap:14px}
+.grp{break-inside:avoid;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 11px;margin:0 0 14px}
+.grp h2{font-size:15px;margin:0 0 7px}.fl{color:var(--dim);font-size:12.5px;margin:9px 0 4px}
+.t{display:inline-block;text-align:left;background:var(--tile);border:0;border-radius:6px;padding:4px 9px;margin:0 5px 5px 0;cursor:pointer;font-size:13.5px;line-height:1.35}
+.t:hover{box-shadow:inset 0 0 0 1px var(--dim)}
+.t.p::before{content:"!";font-weight:700;color:var(--bad);margin-right:5px}
+.t.ch{box-shadow:inset 0 0 0 1.5px var(--bad)}
+.on .t{opacity:.38}.on .t.u{opacity:1;background:var(--usesbg);color:var(--uses)}.on .t.f{opacity:1;background:var(--feelsbg);color:var(--feels)}.on .t.s{opacity:1;background:var(--sel);color:var(--selt)}
+.t.no{display:none}
+#side h2{font-size:18px;margin:0 0 2px;line-height:1.3}#side h3{font-size:14px;margin:15px 0 2px}#side p{margin:0}
+.wh{color:var(--dim);font-size:13px}
+.pb{background:var(--badbg);border-radius:8px;padding:9px 12px;margin-top:10px}.pb b{color:var(--bad)}.pb button{all:unset;cursor:pointer;text-decoration:underline}
+.ln{display:block;width:100%;text-align:left;background:none;border:0;border-top:1px solid var(--line);padding:6px 2px;cursor:pointer}.ln:hover{background:var(--tile)}.ln small{display:block;color:var(--dim);overflow-wrap:anywhere}
+.ln b{font-weight:600}.uu b{color:var(--uses)}.ff b{color:var(--feels)}
+pre{font:12px/1.5 Consolas,monospace;background:var(--bg);border:1px solid var(--line);border-radius:7px;padding:8px;overflow:auto;max-height:60vh;margin:6px 0 0;tab-size:4}
+summary{cursor:pointer;margin-top:15px;font-weight:600;font-size:14px}
+#probs{max-width:78ch}.prob{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:13px 16px;margin-bottom:12px}
+.prob h2{font-size:16px;margin:0 0 3px}.prob p{margin:6px 0 0}.tag{font-size:13px;color:var(--dim)}.tag b{color:var(--text)}.high{color:var(--bad)!important}
+.prob .t{margin-top:7px}
+#back{display:none}
+@media(max-width:820px){main{display:block}#side{position:fixed;inset:0;height:auto;z-index:10;border:0;display:none}#side.open{display:block}#back{display:inline-block;margin-bottom:10px}h1{width:100%}#q{flex:1;width:auto}#wires{display:none}}
+</style></head><body>
+<header><h1><span id="nm"></span><small id="cnt"></small></h1>
+<input id="q" type="search" placeholder="Find a word" aria-label="Find a word">
+<div class="seg"><button id="bMap" aria-pressed="true">Map</button><button id="bProb" aria-pressed="false"></button></div></header>
+<main><div id="left">
+<p class="key" id="key">Click a piece. <b class="k1">Blue</b> is what it leans on. <b class="k2">Orange</b> leans on it, so that's what could break if you change it. <b style="color:var(--bad);padding:0">!</b> means there's a known problem.</p>
+<div id="map"></div><div id="probs" hidden></div><svg id="wires" aria-hidden="true"></svg></div>
+<aside id="side" aria-live="polite"></aside></main>
+<!-- Made by codemap. Claude: the same text without the page is in the "for Claude" file next to this one. -->
+<script>
+"use strict";
+const D=/*DATA*/null, $=(i)=>document.getElementById(i);
+const G={page:"What you see",server:"The program behind it",engine:"Recording",sound:"Sound",picture:"Picture",file:"The video file",windows:"Talking to Windows",phone:"The phone app",tests:"Tests",outside:"Borrowed code and notes"};
+const C=D.chunks||D.Chunks, P=D.Problems||[];
+const inn=C.map(()=>[]);C.forEach((c,i)=>{(c.out||[]).forEach((l)=>inn[l.to].push({to:i,how:l.how,what:l.what}))});
+const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
+const tiles=[];let cur=-1;
+$("nm").textContent="Code Map: "+D.Name;$("cnt").textContent=D.Lines.toLocaleString("en-US")+" lines in "+C.length+" pieces";
+$("bProb").textContent="Problems ("+P.length+")";
+const order=Object.keys(G).filter((g)=>C.some((c)=>c.group===g)).concat([...new Set(C.map((c)=>c.group))].filter((g)=>!G[g]));
+for(const g of order){const b=el("section","grp");b.append(el("h2","",G[g]||g));let last="";
+  C.forEach((c,i)=>{if(c.group!==g)return;if(c.file!==last){last=c.file;b.append(el("div","fl",last))}
+    const t=el("button","t"+(c.problems?" p":"")+(c.changed?" ch":""),c.name.replace(/^(Page|Tests|Page test): (.)/,(m,a,x)=>a==="Page"?x.toUpperCase():m));
+    t.onclick=()=>pick(i);tiles[i]=t;b.append(t)});$("map").append(b)}
+function links(list,cls,none){const seen=new Map();for(const l of list){const o=seen.get(l.to)||[];o.push(l);seen.set(l.to,o)}
+  const d=el("div",cls);if(!seen.size)d.append(el("p","wh",none));
+  for(const [to,ls] of seen){const b=el("button","ln");b.append(el("b","",C[to].name));
+    b.append(el("small","",ls.map((l)=>({code:"uses by name: ",page:"the page asks for: ",shared:"shares what's remembered: ",noted:"hidden link: "}[l.how])+l.what).join(" · ")));b.onclick=()=>pick(to);d.append(b)}
+  return [d,seen]}
+function pick(i){cur=i;const c=C[i],s=$("side");s.textContent="";show("map");
+  const bk=el("button","t","Back to the map");bk.id="back";bk.onclick=()=>s.classList.remove("open");s.append(bk);
+  s.append(el("h2","",c.name),el("div","wh",c.file+", lines "+c.from+" to "+c.to));
+  if(c.changed){const w=el("div","pb");w.append(el("b","","The code changed after this was written. "),"Read it again before trusting the text below.");s.append(w)}
+  for(const id of c.problems||[]){const p=P.find((x)=>x.ID===id),w=el("div","pb"),b=el("button","",p.Title);b.onclick=()=>{show("prob");$(p.ID).scrollIntoView({block:"center"});s.classList.remove("open")};w.append(b);s.append(w)}
+  for(const [k,t] of [["does","What it does"],["why","Why it's done this way"],["others","Other ways, and why not"],["breaks","If you change this"],["proof","How we know it works"],["notice","How you'd notice it broke"],["again","When to look at it again"]])s.append(el("h3","",t),el("p","",c.text[k]));
+  const [fd,fs]=links(inn[i],"ff","Nothing here."),[ud,us]=links(c.out||[],"uu","Nothing here.");
+  s.append(el("h3","","Leans on this ("+fs.size+"): could break if you change it"),fd,el("h3","","This leans on ("+us.size+")"),ud);
+  const d=el("details"),pre=el("pre");d.append(el("summary","","The code itself"),pre);d.ontoggle=()=>{if(!pre.textContent)pre.textContent=D.Code[c.file].slice(c.from-1,c.to).map((l,n)=>String(c.from+n).padStart(5)+"  "+l).join("\n")};s.append(d);
+  s.scrollTop=0;s.classList.add("open");
+  $("map").classList.add("on");tiles.forEach((t,n)=>{t.classList.toggle("s",n===i);t.classList.toggle("f",n!==i&&fs.has(n));t.classList.toggle("u",n!==i&&us.has(n)&&!fs.has(n))});
+  const r=tiles[i].getBoundingClientRect();if(r.bottom<60||r.top>innerHeight)tiles[i].scrollIntoView({block:"center"});wires(fs,us)}
+function wires(fs,us){const w=$("wires");w.textContent="";const b=$("left").getBoundingClientRect();w.setAttribute("width",b.width);w.setAttribute("height",b.height);if(cur<0||$("map").hidden)return;
+  const at=(n)=>{const r=tiles[n].getBoundingClientRect();return r.width?[r.left-b.left+r.width/2,r.top-b.top+r.height/2]:null},a=at(cur);if(!a)return;
+  const put=(n,c)=>{const z=at(n);if(!z)return;const p=document.createElementNS("http://www.w3.org/2000/svg","path"),m=(a[0]+z[0])/2;p.setAttribute("d",`M${a}C${m},${a[1]} ${m},${z[1]} ${z}`);p.style.stroke=c;w.append(p)};
+  for(const n of us.keys())if(!fs.has(n))put(n,"var(--uses)");for(const n of fs.keys())put(n,"var(--feels)");again=()=>wires(fs,us)}
+let again=()=>{};addEventListener("resize",()=>again());
+function show(v){const m=v==="map";$("map").hidden=$("key").hidden=!m;$("probs").hidden=m;$("wires").style.display=m?"":"none";$("bMap").setAttribute("aria-pressed",m);$("bProb").setAttribute("aria-pressed",!m)}
+$("bMap").onclick=()=>{show("map");again()};$("bProb").onclick=()=>show("prob");
+for(const p of P){const d=el("article","prob");d.id=p.ID;d.append(el("h2","",p.Title));const t=el("div","tag"),b=el("b",p.Size==="high"?"high":"",{high:"Matters most",medium:"Matters",low:"Small"}[p.Size]||p.Size);t.append(b," · "+p.Proof+" · "+p.ID);d.append(t,el("p","",p.Text.trim()));const f=el("p");f.append(el("b","","How to fix it: "),p.Fix);d.append(f);
+  C.forEach((c,i)=>{if((c.problems||[]).includes(p.ID)){const x=el("button","t",c.name);x.onclick=()=>pick(i);d.append(x)}});$("probs").append(d)}
+$("q").oninput=()=>{const w=$("q").value.toLowerCase().trim();C.forEach((c,i)=>tiles[i].classList.toggle("no",!!w&&!(c.name+" "+c.file+" "+Object.values(c.text).join(" ")+" "+D.Code[c.file].slice(c.from-1,c.to).join("\n")).toLowerCase().includes(w)));
+  for(const g of document.querySelectorAll(".grp"))g.hidden=!g.querySelector(".t:not(.no)");
+  for(const p of P)$(p.ID).hidden=!!w&&!(p.Title+p.Text+p.Fix).toLowerCase().includes(w);again()};
+{const s=$("side");s.append(el("h2","","Start here"),el("p","",D.About));
+ const p=(t)=>{const x=el("p","",t);x.style.marginTop="10px";s.append(x)};
+ p("Every line of the code belongs to one piece on the left. The words were written by Claude after reading that piece. The links were worked out from the code itself.");
+ if(P.length)p("Making this map turned up "+P.length+" problems. They're under Problems, the ones that matter most first.")}
+</script></body></html>

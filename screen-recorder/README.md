@@ -1,5 +1,9 @@
 # Screen Recorder
 
+**The Map:** every chunk of this code, why it is the way it is and what it touches: `../code-map/maps/screen-recorder.md`
+(see `../code-map/README.md`). Look a chunk up before changing it, update it after. The problems it found are in
+`known_problems_test.go`: `PROBLEMS=1 go test -run TestProblem .`
+
 **1.8.0:** sound devices are opened again after a change (`wasapiIn.follow`), chapter marks (`Mark`, `marksAfter`),
 disk guard (`noRoom`), rename, pictures out of a video (`list.go`). Tests: `tests/list_e2e.py`, `list_test.go`.
 
